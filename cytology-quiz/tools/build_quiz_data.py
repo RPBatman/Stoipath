@@ -76,6 +76,34 @@ def canon_category(system, raw):
     return raw.strip()
 
 
+LET = "ABCDEFGHIJKLMNOP"
+
+
+def norm_choices(r):
+    """Return [{question, options, answer:[letters], answer_text}] or None.
+
+    Accepts the object form, or a flat list of option strings whose correct
+    option(s) are given in answer_category (several joined by ' / ')."""
+    ch = r.get("choices")
+    if not ch:
+        return None
+    if all(isinstance(x, str) for x in ch):
+        correct = [a.strip() for a in (r.get("answer_category") or "").split(" / ") if a.strip()]
+        idx = [ch.index(a) for a in correct if a in ch]
+        if not idx:
+            return None
+        return [{"question": r.get("question") or "Interpretation?", "options": ch,
+                 "answer": [LET[i] for i in idx], "answer_text": " / ".join(correct)}]
+    out = []
+    for q in ch:
+        if not isinstance(q, dict) or not q.get("options") or not q.get("answer"):
+            continue
+        a = q["answer"]
+        a = [x.strip().upper()[:1] for x in (a if isinstance(a, list) else str(a).replace(",", "/").split("/")) if x.strip()]
+        out.append({**q, "answer": a})
+    return out or None
+
+
 def load(source):
     path = os.path.join(DATA, source, "cases.jsonl")
     if not os.path.exists(path):
@@ -112,6 +140,7 @@ def main():
                 r["choices"] = [{"question": r.get("question") or "Interpretation?", "options": opts,
                                  "answer": "ABCDEFGHIJKLMNOP"[opts.index(r["answer_diagnosis"])], "answer_text": r["answer_diagnosis"]}]
             r.pop("source_meta", None)
+            r["choices"] = norm_choices(r)
             imgs = []
             for im in r.get("images") or []:
                 f = im.get("file")

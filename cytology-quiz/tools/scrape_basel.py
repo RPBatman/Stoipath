@@ -121,6 +121,7 @@ def jpeg_size(path):
 
 
 def text(s):
+    s = re.sub(r"\s+", " ", s)
     s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
     s = re.sub(r"<[^>]+>", " ", s)
     s = htmlmod.unescape(s)
@@ -142,12 +143,24 @@ def parse_choices(block):
     return out
 
 
+def quiz_histories(h):
+    """Pre-answer case text from the unanswered quiz page (case number -> text)."""
+    out = {}
+    parts = re.split(r"<h4>Case (\d+)</h4>", h, flags=re.I)
+    for i in range(1, len(parts), 2):
+        b = re.split(r"What is your diagnosis", parts[i + 1], flags=re.I)[0]
+        b = re.split(r"<a\s", b, maxsplit=1, flags=re.I)[0]
+        t = re.sub(r"\s+", " ", text(b))
+        out[int(parts[i])] = re.sub(r"\(Click on the small thumbnail.*?viewing the image!\)", "", t).strip()
+    return out
+
+
 def main():
     os.makedirs(IMG, exist_ok=True)
     records = []
     for q in QUIZZES:
-        for u in (q["intro"], q["quiz"]):
-            cached(u)
+        cached(q["intro"])
+        qhist = quiz_histories(cached(q["quiz"]))
         h = cached(q["solution"])
         parts = re.split(r"<h4>Case (\d+)</h4>", h, flags=re.I)
         for i in range(1, len(parts), 2):
@@ -160,13 +173,15 @@ def main():
             hist_raw = hm.group(1)
             hist_raw = re.split(r"<a\s", hist_raw, maxsplit=1, flags=re.I)[0]
             final_dx = None
-            fm = re.search(r"<b>Final diagnosis:</b>(.*?)(<br|$)", hist_raw, re.S | re.I)
+            fm = re.search(r"<b>Final diagnosis:</b>(.*?)(<br\s*/?>|$)", hist_raw, re.S | re.I)
             if fm:
                 final_dx = text(fm.group(1)).replace("\n", " ").strip()
                 hist_raw = hist_raw[:fm.start()] + hist_raw[fm.end():]
             hist = text(hist_raw)
             hist = re.sub(r"\(Click on the small thumbnail.*?viewing the image!\)", "", hist, flags=re.S)
             hist = re.sub(r"\s+", " ", hist).strip()
+            hist_solution = hist
+            hist = qhist.get(n) or hist  # prefer the pre-answer wording of the quiz page
             # follow-up (urine): text after "(required)</font>"
             follow = None
             vslide = None
@@ -253,6 +268,10 @@ def main():
                 "license": "© Institut für Pathologie Basel; no explicit licence stated",
                 "retrieved": TODAY,
             }
+            if hist_solution != hist:
+                disc.insert(0, "Course: " + hist_solution[len(hist):].strip()
+                            if hist_solution.startswith(hist) else hist_solution)
+                rec["discussion"] = "\n".join(disc)
             if vslide:
                 rec["related_virtual_slide_url"] = vslide
                 rec["note"] = "Virtual slide is of the follow-up biopsy (histology), hosted on alf3.urz.unibas.ch; not captured."
