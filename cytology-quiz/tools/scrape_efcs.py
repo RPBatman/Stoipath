@@ -145,7 +145,7 @@ CURATION = {
     6837: dict(
         case_date="2025-05", authors="Cisel Aydin Mericoz MD, Pinar Firat MD (Koç University Hospital, Istanbul)",
         organ_system="Lung", specimen="EBUS-TBNA (lung lesion / mediastinal lymphadenopathy)",
-        preparation="smears + cell block", stain="Diff-Quik/Giemsa-type; Papanicolaou; IHC on cell block",
+        preparation="smears + cell block", stain="Papanicolaou (other smear stain not stated); IHC on cell block",
         history="A 64-year-old male patient presented with a 2.5-month history of numbness and severe pain in the arms and legs, without improvement on physical therapy. Thoracic CT revealed a 2 cm well-circumscribed lesion in the left upper lobe and extensive mediastinal lymphadenopathy, including the left hilar region. EBUS-guided transbronchial needle aspiration (EBUS-TBNA) was performed.",
         question=None, answer_category=None,
         answer_diagnosis="Combined small cell carcinoma and adenocarcinoma of the lung (small cell component predominant)",
@@ -276,7 +276,9 @@ def page_legends(pdf_path, page):
                        capture_output=True, text=True).stdout
     t = re.sub(r"\s+", " ", t)
     parts = re.split(r"(?=\bFigure ?\d+)", t)
-    return [p.strip() for p in parts if re.match(r"Figure ?\d+", p.strip())]
+    legs = [p.strip() for p in parts if re.match(r"Figure ?\d+", p.strip())]
+    # a legend can run into the following body text / heading: cut it there
+    return [re.split(r"\s(?=Taken together\b|[A-Z][A-Z ]{8,}\b)", l)[0] for l in legs]
 
 
 def text_between(text, start, end):

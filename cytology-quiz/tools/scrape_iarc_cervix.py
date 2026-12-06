@@ -200,7 +200,7 @@ CAT_MAP = {
 }
 PREP_HINT = {"A2b": "liquid-based preparation", "A2e": "liquid-based preparation",
              "A2a": "conventional smear", "A2d": "conventional smear"}
-HISTO_RE = re.compile(r"\b(histolog\w*|biopsy|H&E|HE stain|haematoxylin[- ]eosin|hematoxylin[- ]eosin|cone|conization|section)\b", re.I)
+HISTO_RE = re.compile(r"histological section|tissue section|section of the (cervix|biopsy)|\bH&E\b|haematoxylin[- ]eosin|hematoxylin[- ]eosin", re.I)
 
 
 def parse_tree(main_html):
@@ -319,7 +319,7 @@ def scrape_cervix():
                     failures.append((iid, src))
                     continue
                 caption = cap or list_caption
-                if caption and HISTO_RE.search(caption) and not re.search(r"\b(smear|cytolog)", caption, re.I):
+                if caption and HISTO_RE.search(caption):
                     caption = "histology: " + caption
                 images.append({"file": f"images/{fname}", "original_url": src,
                                "width": size[0], "height": size[1], "caption": caption,

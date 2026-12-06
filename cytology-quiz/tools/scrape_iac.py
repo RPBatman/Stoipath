@@ -250,7 +250,7 @@ def main():
         if hist:
             m = re.search(r"([^.?:]*[?:])\s*$", hist)
             if m:
-                question = m.group(1)
+                question = clean(m.group(1))
                 hist = hist[:m.start()].strip() or None
         if not question:
             question = d["question_prompt"]
@@ -263,20 +263,31 @@ def main():
             disc.append("Reference: " + d["references"])
         authors = d["author"] or it.get("author")
         inst = d["author_institutes"] or it.get("author_institutes")
+        organ = CATEGORY_ORGAN.get(cat)
+        if organ is None:  # uncategorised question: fall back on the title keywords
+            for kw, org in (("thyroid", "Thyroid"), ("pleural", "Serous effusion"), ("ascites", "Serous effusion"),
+                            ("pulmonary", "Lung"), ("cervical cytology", "Gynecologic")):
+                if kw in (it["title"] or "").lower():
+                    organ = org
+                    break
+        rep, cat_ans = None, None
+        m = re.match(r"(Malignant-(?:Secondary|Primary) \(MAL-[SP]\))", d["correct"] or "")
+        if m and organ == "Serous effusion" or (m and "ascites" in (hist or "").lower()):
+            rep, cat_ans = "International System (serous fluid)", m.group(1)
         rec = {
             "id": rid,
             "source": "iac",
             "source_url": it["url"],
             "title": clean(it["title"]),
-            "organ_system": CATEGORY_ORGAN.get(cat),
-            "reporting_system": None,
+            "organ_system": organ,
+            "reporting_system": rep,
             "specimen": None,
             "preparation": None,
             "stain": None,
             "clinical_history": hist,
             "question": question,
             "choices": d["choices"],
-            "answer_category": None,
+            "answer_category": cat_ans,
             "answer_diagnosis": d["correct"],
             "discussion": "\n".join(disc) or None,
             "images": images,

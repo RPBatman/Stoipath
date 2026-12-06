@@ -123,7 +123,7 @@ def load(source):
 
 
 def main():
-    cases, dropped = [], Counter()
+    cases, dropped, links = [], Counter(), []
     for src in SOURCES:
         for r in load(src):
             for k, v in list(r.items()):
@@ -152,6 +152,9 @@ def main():
                 imgs.append({**im, "file": rel})
             if not imgs:
                 dropped[src] += 1
+                if r.get("source_url"):
+                    links.append({k: r.get(k) for k in ("id", "source", "source_url", "source_document", "title", "case_date",
+                                                          "organ_system", "reporting_system", "answer_category", "answer_diagnosis", "credit", "license")})
                 continue
             r["images"] = imgs
             r["source"] = r.get("source") or src
@@ -160,12 +163,14 @@ def main():
             cases.append(r)
 
     js = "window.CASES = " + json.dumps(cases, ensure_ascii=False, separators=(",", ":")) + ";\n"
+    js += "window.LINK_CASES = " + json.dumps(links, ensure_ascii=False, separators=(",", ":")) + ";\n"
     with open(os.path.join(HERE, "cases.js"), "w", encoding="utf-8") as fh:
         fh.write(js)
 
     print(f"cases.js: {len(cases)} cases, {sum(len(c['images']) for c in cases)} images")
     for k, v in Counter(c["source"] for c in cases).items():
         print(f"  {k}: {v}")
+    print(f"link-only cases (no image may be copied/served): {len(links)}")
     if dropped:
         print(f"  dropped (no image on disk): {dict(dropped)}")
     print("by reporting system / category:")

@@ -19,6 +19,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 _session = requests.Session()
 _session.headers.update({"User-Agent": UA, "Accept-Language": "en-US,en;q=0.8"})
 _last = {}
+BLOCKED_HOSTS = set()
 MIN_INTERVAL = 0.5  # <= 2 req/s per host
 
 
@@ -41,6 +42,8 @@ def request(url, method="GET", data=None, headers=None, tries=5, allow_redirects
             if r.status_code in (429, 500, 502, 503, 504):
                 raise requests.HTTPError("HTTP %d" % r.status_code)
             return r
+        except requests.exceptions.ProxyError:
+            raise
         except requests.RequestException as e:
             last_exc = e
             print("  retry %d %s: %s" % (attempt + 1, url, e), file=sys.stderr)
@@ -100,7 +103,21 @@ def download_image(url, dest_noext, referer=None):
     for ext in (".jpg", ".jpeg", ".png", ".gif", ".tif", ".webp", ".bmp"):
         if os.path.exists(dest_noext + ext):
             return dest_noext + ext
-    r = request(url, headers={"Referer": referer} if referer else None)
+    host = urllib.parse.urlsplit(url).netloc
+    if host in BLOCKED_HOSTS:
+        return None
+    try:
+        r = request(url, headers={"Referer": referer} if referer else None, tries=2)
+    except requests.exceptions.ProxyError as e:  # proxy refuses the (redirect target) host
+        m = re.search(r"host='([^']+)'", str(e))
+        print("  image host blocked by proxy: %s (via %s)" % (m.group(1) if m else "?", url), file=sys.stderr)
+        BLOCKED_HOSTS.add(host)
+        if m:
+            BLOCKED_HOSTS.add(m.group(1))
+        return None
+    except Exception as e:
+        print("  image error %s: %s" % (url, str(e)[:200]), file=sys.stderr)
+        return None
     if r.status_code != 200 or not r.content:
         print("  image failed %s: HTTP %s" % (url, r.status_code), file=sys.stderr)
         return None

@@ -99,6 +99,12 @@
       <p class="small" id="matchCount"></p>
       <div class="row"><button class="primary" id="btnStart">Start</button></div>
     </div>
+    <div class="card" id="linkCard">
+      <h2>Link-only cases</h2>
+      <p class="muted small">These sources do not permit copying their images or text, so their cases are listed here and open on the original site. Diagnoses are hidden until you click “show”.</p>
+      <div class="row"><label>Source: <select id="linkSrc"></select></label><label>Organ: <select id="linkOrg"></select></label></div>
+      <div id="linkList" style="margin-top:8px; max-height:420px; overflow:auto"></div>
+    </div>
     <div class="banner">For education only. Images and case text are the property of their sources (the Bethesda System online atlas, University of Wisconsin–Madison / American Society of Cytopathology; the Papanicolaou Society of Cytopathology). Each case links back to its original page and carries the source's credit line. Not for diagnosis.</div>
   </section>
 
@@ -430,6 +436,22 @@ $("#btnStats").onclick = () => renderStats(attempts, "All attempts");
 $("#btnStart").onclick = start;
 ["ckMCOnly","ckMissed"].forEach(id => $("#"+id).addEventListener("change", updateCount));
 
+const LINKS = window.LINK_CASES || [];
+function renderLinks() {
+  if (!LINKS.length) { $("#linkCard").classList.add("hidden"); return; }
+  const fill = (sel, key, name) => { const v = [...new Set(LINKS.map(l => l[key] || "(unspecified)"))].sort(); $(sel).innerHTML = `<option value="">All</option>` + v.map(x => `<option value="${esc(x)}">${esc(name ? name(x) : x)}</option>`).join(""); };
+  fill("#linkSrc", "source", k => SRC_NAME[k] || k); fill("#linkOrg", "organ_system");
+  const draw = () => {
+    const S = $("#linkSrc").value, O = $("#linkOrg").value;
+    const L = LINKS.filter(l => (!S || (l.source || "(unspecified)") === S) && (!O || (l.organ_system || "(unspecified)") === O));
+    $("#linkList").innerHTML = `<table><tr><th>Source</th><th>Case</th><th>Organ</th><th>Answer</th></tr>` + L.map(l => `<tr><td class="small">${esc(SRC_NAME[l.source] || l.source)}</td>
+      <td><a href="${esc(l.source_url)}" target="_blank" rel="noopener">${esc(l.title || l.id)}</a>${l.case_date ? ` <span class="muted small">${esc(l.case_date)}</span>` : ""}${l.source_document ? ` · <a href="${esc(l.source_document)}" target="_blank" rel="noopener">PDF</a>` : ""}</td>
+      <td class="small">${esc(l.organ_system || "")}</td>
+      <td class="small">${(l.answer_diagnosis || l.answer_category) ? `<details><summary>show</summary>${esc([l.answer_category, l.answer_diagnosis].filter(Boolean).join(" — "))}</details>` : `<span class="muted">—</span>`}</td></tr>`).join("") + `</table>`;
+  };
+  $("#linkSrc").onchange = $("#linkOrg").onchange = draw; draw();
+}
+renderLinks();
 if (!CASES.length) { $("#noData").classList.remove("hidden"); }
 else {
   facet("fsSource", "source", k => SRC_NAME[k] || k);
