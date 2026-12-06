@@ -185,7 +185,9 @@ def build():
         for i, b in enumerate(bl):
             if not b["text"]:
                 continue
-            if AUTHOR_RE.search(b["text"]) and len(b["text"]) < 120 and not re.search(r"year|old|present", b["text"], re.I):
+            if (AUTHOR_RE.search(b["text"]) or (len(b["text"]) < 80 and "," in b["text"] and
+                                                not re.search(r"\d|:", b["text"]))) \
+                    and len(b["text"]) < 120 and not re.search(r"year|old|present|history", b["text"], re.I):
                 authors = authors or b["text"]
                 start = i + 1
             break
@@ -228,6 +230,8 @@ def build():
             m = re.match(r"^\s*(final\s+(cytologic\s+)?diagnosis|diagnosis)\s*:?\s*(.*)$", t, re.I)
             if m:
                 final_dx = clean(m.group(3)) or (rest[i + 1] if i + 1 < len(rest) else None)
+                if final_dx and len(final_dx) > 150:
+                    final_dx = None
                 break
         imgs = []
         for k, im in enumerate(image_list(it["html"]), 1):
