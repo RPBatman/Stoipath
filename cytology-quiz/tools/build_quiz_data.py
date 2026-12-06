@@ -14,12 +14,14 @@ from collections import Counter
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, "data")
-SOURCES = ["bethesda_cervical", "papsoc_atlas", "papsoc_cotm"]
+SOURCES = sorted(d for d in os.listdir(DATA) if os.path.exists(os.path.join(DATA, d, "cases.jsonl"))) if os.path.isdir(DATA) else []
+NULLISH = {"", "none", "null", "n/a", "unknown"}
 
 # Canonical category labels per reporting system; (regex, label) tried in order.
 CANON = {
     "Bethesda (cervical)": [
         (r"unsatisf|inadequa", "Unsatisfactory for evaluation"),
+        (r"^satisfactory", "Satisfactory for evaluation"),
         (r"asc-?h|cannot exclude", "ASC-H"),
         (r"asc-?us|undetermined significance", "ASC-US"),
         (r"\blsil\b|low[- ]grade", "LSIL"),
@@ -33,30 +35,30 @@ CANON = {
         (r"nilm|negative|benign|reactive|organism|candida|trichomon|herpes|actinomyc|atroph|bacterial|repair|radiation|iud|hyperkeratosis|parakeratosis|metaplasia|normal", "NILM"),
     ],
     "Bethesda (thyroid)": [
-        (r"\bvi\b|malignan", "VI. Malignant"),
-        (r"\bv\b|suspicious for malig", "V. Suspicious for malignancy"),
-        (r"\biv\b|follicular neoplasm|suspicious for a follicular", "IV. Follicular neoplasm"),
-        (r"\biii\b|aus|flus|atypia of undetermined", "III. Atypia of undetermined significance (AUS)"),
-        (r"\bii\b|benign", "II. Benign"),
         (r"\bi\b|nondiagnostic|non-diagnostic|unsatisf", "I. Nondiagnostic"),
+        (r"\biii\b|\baus\b|flus|atypia of undetermined", "III. Atypia of undetermined significance (AUS)"),
+        (r"\biv\b|follicular neoplasm|suspicious for a follicular|oncocytic|hurthle|hürthle", "IV. Follicular neoplasm"),
+        (r"\bv\b|suspicious", "V. Suspicious for malignancy"),
+        (r"\bvi\b|malignan", "VI. Malignant"),
+        (r"\bii\b|benign", "II. Benign"),
     ],
     "Milan": [
-        (r"\bvi\b|malignant", "VI. Malignant"),
-        (r"\bv\b|suspicious", "V. Suspicious for malignancy"),
+        (r"\bi\b|non-?diagnostic", "I. Non-diagnostic"),
+        (r"\bii\b|non-?neoplastic", "II. Non-neoplastic"),
+        (r"\biii\b|\baus\b|atypia", "III. AUS"),
         (r"ivb|sump|uncertain malignant", "IVB. SUMP"),
         (r"iva|benign neoplasm", "IVA. Benign neoplasm"),
-        (r"\biii\b|aus|atypia", "III. AUS"),
-        (r"\bii\b|non-?neoplastic", "II. Non-neoplastic"),
-        (r"\bi\b|non-?diagnostic", "I. Non-diagnostic"),
+        (r"\bv\b|suspicious", "V. Suspicious for malignancy"),
+        (r"\bvi\b|malignant", "VI. Malignant"),
     ],
     "Paris": [
-        (r"\bhguc\b|^high[- ]grade urothelial carcinoma", "HGUC"),
-        (r"shguc|suspicious for high", "Suspicious for HGUC (SHGUC)"),
-        (r"\bauc\b|atypical urothelial", "Atypical urothelial cells (AUC)"),
-        (r"lgun|low[- ]grade urothelial", "Low-grade urothelial neoplasm (LGUN)"),
-        (r"nhguc|negative", "Negative for HGUC (NHGUC)"),
-        (r"other malig|adenocarcinoma|squamous|metasta", "Other malignancies"),
         (r"non-?diagnostic|unsatisf", "Non-diagnostic"),
+        (r"nhguc|negative", "Negative for HGUC (NHGUC)"),
+        (r"\bauc\b|atypical urothelial", "Atypical urothelial cells (AUC)"),
+        (r"shguc|suspicious", "Suspicious for HGUC (SHGUC)"),
+        (r"lgun|low[- ]grade urothelial", "Low-grade urothelial neoplasm (LGUN)"),
+        (r"other malig|adenocarcinoma|squamous|metasta", "Other malignancies"),
+        (r"hguc|high[- ]grade urothelial carcinoma", "HGUC"),
     ],
 }
 
@@ -96,6 +98,20 @@ def main():
     cases, dropped = [], Counter()
     for src in SOURCES:
         for r in load(src):
+            for k, v in list(r.items()):
+                if isinstance(v, str) and v.strip().lower() in NULLISH:
+                    r[k] = None
+            meta = r.get("source_meta") or {}
+            if meta.get("is_histology"):
+                dropped[src + " (histology only)"] += 1
+                continue
+            # Bethesda self-test options -> source multiple-choice question
+            ex = r.get("extra") or {}
+            if not r.get("choices") and ex.get("answer_options") and r.get("answer_diagnosis") in ex["answer_options"]:
+                opts = ex["answer_options"]
+                r["choices"] = [{"question": r.get("question") or "Interpretation?", "options": opts,
+                                 "answer": "ABCDEFGHIJKLMNOP"[opts.index(r["answer_diagnosis"])], "answer_text": r["answer_diagnosis"]}]
+            r.pop("source_meta", None)
             imgs = []
             for im in r.get("images") or []:
                 f = im.get("file")

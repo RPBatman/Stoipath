@@ -247,7 +247,7 @@ HEAD_RES = [(k, re.compile(r"^(" + p + r")(?:\s*:\s*|\s*$|\s*[.\-–—]\s+(?=[A
 FIG_RE = re.compile(r"^(?:fig(?:ure)?s?\.?|(?:cytologic\s+)?images?)\s*\.?\s*(\d+)\s*([a-z])?"
                     r"((?:\s*(?:and|,|&|-|–|to)\s*\d*[a-z]?)*)\s*[:.\-–)]\s*(.+)$", re.I)
 FIG_LABEL_RE = re.compile(r"^(?:fig(?:ure)?s?\.?|images?)\s*\d+[a-z]?\s*[.:]?\s*$", re.I)
-IGNORE_RE = re.compile(r"^(?:case of the month\b.*|click on (?:the )?images?.*|copyright\b.*|site by visual flair.*|"
+IGNORE_RE = re.compile(r"^(?:case of the month\b.*|to discuss this case.*|check back .*for the answer.*|click on (?:the )?images?.*|copyright\b.*|site by visual flair.*|"
                        r"&nbsp;|\*+|back to top|home)$", re.I)
 
 
@@ -258,29 +258,58 @@ def linearize(soup):
     for t in body.find_all(BLOCK_TAGS):
         t.insert_before("\n")
         t.insert_after("\n")
+    # inline bold run-in headings ("... text. <b>Discussion:</b> ...") start a new line
+    for t in body.find_all(["b", "strong", "u", "i", "em", "span"]):
+        tx = re.sub(r"\s+", " ", t.get_text(" ")).strip()
+        if tx and len(tx) < 60 and (tx.endswith(":") or tx.isupper()) and match_heading(tx, None):
+            t.insert_before("\n")
+    for t in body.find_all("li"):
+        depth = len(t.find_parents(["ol", "ul"]))
+        t.insert(0, "\x02%d\x03" % depth)
     for t in body.find_all("img"):
         t.replace_with("")
     txt = body.get_text()
     out = []
+    pending = None
     for l in txt.split("\n"):
         l = re.sub(r"\s+", " ", l.replace("\xa0", " ")).strip()
-        if l:
-            out.append(l)
+        marks = re.findall("\x02(\\d+)\x03", l)
+        l = re.sub("\x02\\d+\x03", "", l).strip()
+        if marks:
+            pending = marks[-1]
+        if not l:
+            continue
+        if pending is not None:
+            l = "\x02%s\x03" % pending + l
+            pending = None
+        out.append(l)
     return out
 
 
-def match_heading(line, cur):
-    if len(line) > 600:
-        return None
-    if cur == "answers" and re.match(r"^(?:question|q)\s*\d+\s*[:.)]", line, re.I):
+CONTRIB_RE = re.compile(r"^\*?\s*(?:this\s+)?(?:case|images?|photos?)?(?:\s+and\s+(?:photos|images))?\s*"
+                        r"(?:is\s+|was\s+|were\s+)?(?:contri\w*buted|provided|submitted|presented)(?:\s+by)?\b\s*:?\s*(.*)$",
+                        re.I)
+
+
+def match_heading(line, cur, depth=0):
+    if len(line) < 400:
+        mc = CONTRIB_RE.match(line)
+        if mc and (re.match(r"^\*?\s*(?:this|case|images?|photos?|contri)", line, re.I)):
+            return "authors", "Contributed by", mc.group(1).strip()
+    if cur == "answers" and re.match(r"^(?:question|q)\s*\d+\b|^questions?\s*:?\s*$", line, re.I):
         return None
     for k, rx in HEAD_RES:
         m = rx.match(line)
         if not m:
             continue
         rest = m.group(2).strip()
+        if len(line) > 600 and not re.match(r"^" + re.escape(m.group(1)) + r"\s*:", line):
+            continue
         # a bare word with no colon must be short (a real heading line)
         if not rest and len(line) > 60:
+            continue
+        # list items (answer options) are headings only when written as "Heading:"
+        if depth and not re.match(r"^" + re.escape(m.group(1)) + r"\s*:", line):
             continue
         if k in ("history",) and m.group(1).lower() == "case" and not re.search(r":", line):
             continue
@@ -292,26 +321,42 @@ def match_heading(line, cur):
     return None
 
 
+MARK_RE = re.compile("^\x02(\\d+)\x03\\s*")
+
+
+def split_mark(line):
+    m = MARK_RE.match(line)
+    if m:
+        return int(m.group(1)), line[m.end():].strip()
+    return 0, line
+
+
 def sectionize(lines):
-    """Return list of (section_key, heading_label, [lines]) plus caption lines."""
-    secs = [["pre", None, []]]
+    """Return list of [section_key, heading_label, [lines], [li-depths]] plus caption lines."""
+    secs = [["pre", None, [], []]]
     captions = []  # (num, letter, extra, text)
     cur = "pre"
-    for line in lines:
-        if IGNORE_RE.match(line):
+    for raw in lines:
+        depth, line = split_mark(raw)
+        line = re.sub(r"^[•·●▪\-*]\s+", "", line)
+        if not line or IGNORE_RE.match(line):
             continue
         if FIG_LABEL_RE.match(line):
             continue
         fm = FIG_RE.match(line)
+        if fm and re.match(r"^\d+[a-z]?\s*:?$", fm.group(4).strip(), re.I):
+            cur = "legend"
+            secs.append(["legend", line, [], []])
+            continue
         if fm and cur not in ("references",):
             captions.append((int(fm.group(1)), (fm.group(2) or "").lower(), fm.group(3) or "",
                              fm.group(4).strip()))
             continue
-        h = match_heading(line, cur)
+        h = match_heading(line, cur, depth)
         if h:
             k, label, rest = h
             cur = k
-            secs.append([k, label, []])
+            secs.append([k, label, [], []])
             if rest:
                 fm = FIG_RE.match(rest)
                 if k == "legend" and fm:
@@ -319,8 +364,10 @@ def sectionize(lines):
                                      fm.group(4).strip()))
                 else:
                     secs[-1][2].append(rest)
+                    secs[-1][3].append(depth)
             continue
         secs[-1][2].append(line)
+        secs[-1][3].append(depth)
     return secs, captions
 
 
@@ -335,51 +382,116 @@ def para(lines):
 
 
 OPT_PREFIX = re.compile(r"^\(?([a-hA-H])[.)]\s+|^\(([a-hA-H])\)\s*")
-STEM_START = re.compile(r"^(?:\d+\s*[.)]\s*|q(?:uestion)?\s*\d+\s*[:.)]\s*)", re.I)
+STEM_START = re.compile(r"^(?:\d+\s*[.)]\s*|q(?:uestion)?\s*\d*\s*[:.)]\s*)", re.I)
+STEM_WORDS = re.compile(r"^(?:what|which|how|where|when|who|why|based|according|among|select|choose|identify|"
+                        r"true or false|the (?:most|best|nature|next|two|following)|these|this|in (?:this|the)|"
+                        r"further|all of the following)\b", re.I)
 
 
-def parse_questions(lines):
+def _split_inline_options(opts):
+    out = []
+    for o in opts:
+        parts = re.split(r"\s+(?=[b-h]\.\s)", o)
+        if len(parts) > 1:
+            first, rest = parts[0], parts[1:]
+            out.append(first)
+            for p in rest:
+                out.append(re.sub(r"^[b-h]\.\s+", "", p))
+        else:
+            out.append(o)
+    return out
+
+
+def parse_questions(lines, depths=None):
+    depths = depths or [0] * len(lines)
     qs = []
-    for l in lines:
-        is_stem = bool(STEM_START.match(l)) or l.rstrip().endswith(("?", ":")) or \
-            re.search(r"\bEXCEPT\b", l) or (not qs)
+    n = len(lines)
+    for i, (l, d) in enumerate(zip(lines, depths)):
+        nxt = depths[i + 1] if i + 1 < n else None
+        textual = bool(STEM_START.match(l)) or l.rstrip().endswith(("?", ":")) or \
+            bool(re.search(r"\bEXCEPT\b", l)) or not qs or \
+            (bool(STEM_WORDS.match(l)) and len(qs[-1]["options"]) >= 3 and len(l) > 25)
+        structural = nxt is not None and nxt > d
+        is_stem = textual or structural
+        if qs and d and nxt is not None and not structural and qs[-1]["options"] and \
+                d > min(x for x in depths if x) and not STEM_START.match(l):
+            is_stem = False  # deeper list item = option even if it ends with "?"
         if OPT_PREFIX.match(l) and qs:
             is_stem = False
         if is_stem:
             stem = STEM_START.sub("", l).strip()
+            if qs and not qs[-1]["options"] and not qs[-1]["question"].endswith(("?", ":")):
+                qs[-1]["question"] = stem  # drop a lead-in line such as "Q: <history>"
+                continue
             qs.append({"question": stem, "options": []})
         else:
-            opt = OPT_PREFIX.sub("", l).strip()
-            qs[-1]["options"].append(opt)
-    return qs
+            if not qs:
+                qs.append({"question": "", "options": []})
+            qs[-1]["options"].append(OPT_PREFIX.sub("", l).strip())
+    for q in qs:
+        q["options"] = _split_inline_options(q["options"])
+    return [q for q in qs if q["question"] or q["options"]]
 
 
-ANS_RES = [
-    re.compile(r"^(?:q(?:uestion)?\s*)?(\d+)\s*[.):\-–]?\s*(?:the\s+)?(?:correct\s+)?(?:answer\s*(?:is|:)?\s*)?"
-               r"\(?([a-hA-H])\b\)?(?:[.):\-–]\s*(.*)|\s*$)", re.I),
-    re.compile(r"^(?:q(?:uestion)?\s*)?(\d+)\s*[.):\-–]\s*.*?correct\s+answer\s*(?:is|:)?\s*\(?([a-hA-H])\b\)?[.:]?\s*(.*)$", re.I),
-    re.compile(r"^()\(?([a-hA-H])\)?[.)]?\s*$"),
-    re.compile(r"^()(?:the\s+)?correct\s+answer\s*(?:is|:)?\s*\(?([a-hA-H])\b\)?[.:]?\s*(.*)$", re.I),
-    re.compile(r"^()answer\s*:?\s*\(?([a-hA-H])\b\)?[.:]?\s*(.*)$", re.I),
-]
+LETTER = r"\(?([a-hA-H])\b\)?"
+QNUM_RE = re.compile(r"^(?:q(?:uestion)?\s*#?\s*)(\d+)\s*[:.)\-–]?\s*(.*)$", re.I)
+CORRECT_RE = re.compile(r"(?:the\s+)?correct\s+an\w*\s*(?:is|:|=)?\s*(?:option\s+)?" + LETTER + r"(?:[.):,\-–]\s*|\s+|$)(.*)$", re.I)
+NUM_LETTER_RE = re.compile(r"^(\d+)\s*[.):\-–]?\s*(?:answer\s*[:=]?\s*)?" + LETTER + r"(?:[.):,\-–]\s*(.*)|\s*$)", re.I)
+LETTER_ONLY_RE = re.compile(r"^" + LETTER + r"(?:[.),:\-–]\s*(.*)|\s*$)")
+ANSWER_RE = re.compile(r"^answer\s*[:=]?\s*" + LETTER + r"(?:[.):,\-–]\s*(.*)|\s*$)", re.I)
+CITE_RE = re.compile(r"(?:\b(?:19|20)\d{2}\b.*\d+\s*[:\-–]\s*\d+|et al\.|\bdoi\b|PMID)", re.I)
 
 
 def parse_answers(lines):
-    """Return list of (qnum or None, letter) and explanatory lines."""
-    keys, expl = [], []
+    """Return list of (qnum or None, letter), explanatory lines and stray reference lines."""
+    keys, expl, refs = [], [], []
+    tentative = []  # (index in keys, index in expl, line): bare-letter keys
+    explicit = False
+    qn = None
     for l in lines:
-        for rx in ANS_RES:
-            m = rx.match(l)
-            if m:
-                n = int(m.group(1)) if m.group(1) else None
-                keys.append((n, m.group(2).upper()))
-                rest = (m.group(3) or "").strip() if m.lastindex and m.lastindex >= 3 else ""
-                if rest:
-                    expl.append(rest)
-                break
-        else:
-            expl.append(l)
-    return keys, expl
+        m = QNUM_RE.match(l)
+        if m and re.match(r"^q", l, re.I):
+            qn = int(m.group(1))
+            rest = m.group(2).strip()
+            mm = CORRECT_RE.search(rest) or LETTER_ONLY_RE.match(rest) or ANSWER_RE.match(rest)
+            if mm:
+                explicit = True
+                keys.append((qn, mm.group(1).upper()))
+                tail = (mm.group(2) or "").strip()
+                expl.append("Question %d: %s" % (qn, tail or "answer " + mm.group(1).upper()))
+            elif rest:
+                expl.append(l)
+            continue
+        mm = CORRECT_RE.match(l) or ANSWER_RE.match(l)
+        if mm:
+            explicit = explicit or qn is not None
+            keys.append((qn, mm.group(1).upper()))
+            tail = (mm.group(2) or "").strip()
+            expl.append(("Question %d: " % qn if qn else "") + (tail or "answer " + mm.group(1).upper()))
+            continue
+        mm = NUM_LETTER_RE.match(l)
+        if mm and not CITE_RE.search(l):
+            keys.append((int(mm.group(1)), mm.group(2).upper()))
+            if mm.group(3):
+                expl.append("%s. %s" % (mm.group(1), mm.group(3).strip()))
+            continue
+        mm = LETTER_ONLY_RE.match(l)
+        if mm and (len(l) < 200 or not explicit):
+            tentative.append((len(keys), len(expl), l))
+            keys.append((None, mm.group(1).upper()))
+            expl.append(mm.group(2).strip() if mm.group(2) else None)
+            continue
+        if CITE_RE.search(l) and len(l) < 400 and re.match(r"^(?:\d+\.\s*)?[A-Z][A-Za-z'\-]+\s+[A-Z]{1,3}\b", l):
+            refs.append(l)
+            continue
+        expl.append(l)
+    if explicit and tentative:
+        # "C. Calretinin is ..." lines explain options; they are not answer keys
+        drop = {k for k, _, _ in tentative}
+        for _, ei, line in tentative:
+            expl[ei] = line
+        keys = [k for i, k in enumerate(keys) if i not in drop]
+    return keys, [e for e in expl if e], refs
 
 
 def attach_answers(qs, keys):
@@ -434,14 +546,46 @@ def listing_files(dir_url, m):
     out = {}
     for href in re.findall(r'href="([^"?]+)"', decode(b)):
         if IMG_EXT.search(href):
-            out[urllib.parse.unquote(href).lower()] = urllib.parse.urljoin(dir_url, href)
+            name = urllib.parse.unquote(href.rsplit("/", 1)[-1]).lower()
+            out[name] = urllib.parse.urljoin(dir_url, href)
     return out
 
 
+THUMB_RE = re.compile(r"(?:sm|small|thumb|thmb|thb)$")
+
+
+def norm_name(n):
+    n = urllib.parse.unquote(n.rsplit("/", 1)[-1]).lower()
+    n = re.sub(r"\.\w+$", "", n)
+    return re.sub(r"[\s_\-]+", "", n)
+
+
+def is_thumb_name(n):
+    return bool(THUMB_RE.search(norm_name(n)))
+
+
+def resolve_in_listing(cand, files):
+    """Map a referenced image URL to an existing file, tolerating the site's broken links
+    (case, spaces, missing full-size). Prefer the full-size file."""
+    name = urllib.parse.unquote(cand.rsplit("/", 1)[-1]).lower()
+    if not files:
+        return cand, None
+    nn = THUMB_RE.sub("", norm_name(name))
+    fulls = [u for f, u in files.items() if not is_thumb_name(f) and norm_name(f) == nn]
+    if fulls:
+        return fulls[0], True
+    if name in files:
+        return files[name], not is_thumb_name(name)
+    thumbs = [u for f, u in files.items() if is_thumb_name(f) and THUMB_RE.sub("", norm_name(f)) == nn]
+    if thumbs:
+        return thumbs[0], False
+    return cand, None  # not on server
+
+
 def collect_images(soup, page_url, m):
-    """Ordered list of {full, thumb}. Prefers the anchor target wrapping a thumbnail."""
+    """Ordered list of {url, thumb, linked, alternates}. Prefers the full-size file
+    behind each thumbnail; adds unlinked full-size figures found in the case folder."""
     items = []
-    seen = set()
     dirs = []
     for img in soup.find_all("img"):
         src = img.get("src") or ""
@@ -457,7 +601,6 @@ def collect_images(soup, page_url, m):
         items.append({"thumb": su, "full": full})
         dirs.append(su.rsplit("/", 1)[0])
     main_dir = max(set(dirs), key=dirs.count) if dirs else None
-    # text links to images without thumbnails, in the case's own image folder
     for a in soup.find_all("a", href=True):
         if a.find("img"):
             continue
@@ -467,31 +610,50 @@ def collect_images(soup, page_url, m):
         fu = urllib.parse.urljoin(page_url, h)
         if main_dir and fu.rsplit("/", 1)[0] == main_dir:
             items.append({"thumb": None, "full": fu})
-    # resolve against the Apache directory listing: upgrade xxxsm.jpg -> xxx.jpg
     listings = {}
-    out = []
+    out, seen = [], set()
     for it in items:
+        # the thumbnail decides which figure this is; the anchor may point elsewhere
         cand = it["full"] or it["thumb"]
+        if it["full"] and it["thumb"]:
+            same = THUMB_RE.sub("", norm_name(it["thumb"])) == norm_name(it["full"]) and \
+                it["full"].rsplit("/", 1)[0] == it["thumb"].rsplit("/", 1)[0]
+            if not same:
+                cand = it["full"]
         d = cand.rsplit("/", 1)[0] + "/"
         if d not in listings:
             listings[d] = listing_files(norm_url(d), m)
-        files = listings[d]
-        name = urllib.parse.unquote(cand.rsplit("/", 1)[-1]).lower()
-        if files and name not in files:
-            # anchor target missing -> fall back to thumbnail
-            if it["full"] and it["thumb"]:
-                cand = it["thumb"]
-                d = cand.rsplit("/", 1)[0] + "/"
-                name = urllib.parse.unquote(cand.rsplit("/", 1)[-1]).lower()
-        if not it["full"]:
-            big = re.sub(r"(?i)(?:[-_ ]?sm|[-_ ]?small|[-_ ]?thumb)(\.\w+)$", r"\1", name)
-            if big != name and big in listings.get(d, {}):
-                cand = listings[d][big]
-        key = norm_url(cand)
+        url, is_full = resolve_in_listing(cand, listings[d])
+        if is_full is not True and it["full"] and it["thumb"] and cand != it["thumb"]:
+            d2 = it["thumb"].rsplit("/", 1)[0] + "/"
+            listings.setdefault(d2, listing_files(norm_url(d2), m))
+            u2, f2 = resolve_in_listing(it["thumb"], listings[d2])
+            if f2 is not None and (is_full is None or f2):
+                url, is_full = u2, f2
+        key = norm_url(url)
         if key in seen:
             continue
         seen.add(key)
-        out.append({"url": key, "thumb": it["thumb"]})
+        out.append({"url": key, "thumb": it["thumb"], "linked": True,
+                    "full_size": bool(is_full), "on_server": is_full is not None, "alternates": []})
+    # unlinked full-size figures in the case folder
+    if main_dir:
+        files = listings.get(main_dir + "/") or listing_files(norm_url(main_dir + "/"), m)
+        used_keys = {img_key(o["url"]): o for o in out}
+        for f, u in sorted(files.items(), key=lambda x: img_key(x[0])[0] or 0):
+            nu = norm_url(u)
+            if is_thumb_name(f) or nu in seen:
+                continue
+            k = img_key(nu)
+            if k[0] is None:
+                continue
+            if k in used_keys:
+                used_keys[k]["alternates"].append(nu)
+            else:
+                out.append({"url": nu, "thumb": None, "linked": False, "full_size": True,
+                            "on_server": True, "alternates": []})
+                used_keys[k] = out[-1]
+            seen.add(nu)
     return out, main_dir, listings
 
 
@@ -551,9 +713,15 @@ def clean_authors(lines):
     out = []
     for l in lines:
         l = re.sub(r"^(?:this case (?:is|was) )?(?:contributed|submitted|presented) by:?\s*", "", l, flags=re.I)
-        l = l.strip(" ,;")
-        if l and not IGNORE_RE.match(l):
-            out.append(l)
+        l = re.sub(r"\S+@\S+", "", l)
+        l = l.strip(" ,;*")
+        if not l or IGNORE_RE.match(l):
+            continue
+        if re.match(r"^(?:by|e-?mail|ph(?:one)?\b.*|fax\b.*|tel\b.*|psc case of the month|affiliations|"
+                    r"(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{4})$",
+                    l, re.I):
+            continue
+        out.append(l)
     return out
 
 
@@ -566,9 +734,12 @@ def parse_case(url, raw, m, idx_label):
 
     by = {}
     order = []
-    for k, label, ls in secs:
+    q_depths = []
+    for k, label, ls, ds in secs:
         by.setdefault(k, []).append((label, ls))
         order.append((k, label, ls))
+        if k == "questions":
+            q_depths += ds
 
     history_lines = []
     for k, label, ls in order:
@@ -593,8 +764,9 @@ def parse_case(url, raw, m, idx_label):
         if t:
             diag.append((label, t))
 
-    qs = parse_questions(q_lines) if q_lines else []
-    keys, expl = parse_answers(a_lines) if a_lines else ([], [])
+    qs = parse_questions(q_lines, q_depths) if q_lines else []
+    keys, expl, extra_refs = parse_answers(a_lines) if a_lines else ([], [], [])
+    ref_lines += extra_refs
     attach_answers(qs, keys)
 
     disc_parts = []
@@ -627,7 +799,7 @@ def parse_case(url, raw, m, idx_label):
     for i, im in enumerate(images, 1):
         num, letter = img_key(im["url"])
         cap = find_caption(cm, num, letter, i)
-        imgs.append({"_url": im["url"], "num": num, "letter": letter, "caption": cap})
+        imgs.append(dict(im, _url=im["url"], num=num, letter=letter, caption=cap))
 
     return {
         "id": cid, "year": year, "month": mon, "title": title, "index_label": idx_label,
@@ -637,6 +809,7 @@ def parse_case(url, raw, m, idx_label):
         "discussion": "\n\n".join(disc_parts) or None,
         "references": ref_lines, "images": imgs, "captions": captions,
         "section_labels": [(k, l) for k, l, _ in order],
+        "answers_raw": a_lines,
     }
 
 # ---------------------------------------------------------------- build
@@ -679,7 +852,143 @@ def parse_all():
         json.dump(parsed, f, indent=1, ensure_ascii=False)
     return parsed, m
 
-#@@MAIN@@
+CURATION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "papsoc_cotm_curation.json")
+
+
+def best_image(im, dest_base, m):
+    """Download the referenced image and any same-figure alternates; keep the largest."""
+    got = download_image(im["url"], dest_base, m)
+    best = (got, im["url"]) if got else (None, None)
+    for alt in im.get("alternates", []):
+        alt_dir = os.path.join(RAW, "alt_images")
+        os.makedirs(alt_dir, exist_ok=True)
+        ab = os.path.join(alt_dir, hashlib.md5(alt.encode()).hexdigest()[:12])
+        ag = download_image(alt, ab, m)
+        if not ag:
+            continue
+        if not best[0] or ag[1] * ag[2] > best[0][1] * best[0][2]:
+            from PIL import Image
+            src = os.path.join(OUT, ag[0])
+            out = dest_base + ".png"
+            with Image.open(src) as imx:
+                imx.save(out)
+            if best[0] and os.path.join(OUT, best[0][0]) != out:
+                os.remove(os.path.join(OUT, best[0][0]))
+            best = ((os.path.relpath(out, OUT), ag[1], ag[2], os.path.getsize(out)), alt)
+    return best
+
+
+def fmt_questions(qs):
+    out = []
+    for i, q in enumerate(qs, 1):
+        s = "%d. %s" % (i, q["question"])
+        if q["options"]:
+            s += " " + " ".join("(%s) %s" % (chr(65 + j), o) for j, o in enumerate(q["options"]))
+        out.append(s)
+    return "\n".join(out) or None
+
+
+def build():
+    parsed, m = parse_all()
+    with open(CURATION) as f:
+        cur = json.load(f)
+    os.makedirs(IMG, exist_ok=True)
+    today = datetime.date.today().isoformat()
+    records, report = [], {"excluded": [], "no_images": [], "no_answer": [], "missing_images": [],
+                           "thumb_only": [], "orphans_added": [], "alternates_used": []}
+    for r in parsed:
+        c = cur.get(r["id"], {})
+        if c.get("exclude"):
+            report["excluded"].append((r["id"], c.get("note")))
+            continue
+        hist = r["history"]
+        if c.get("clinical_history_strip_prefix") and hist and hist.startswith(c["clinical_history_strip_prefix"]):
+            hist = hist[len(c["clinical_history_strip_prefix"]):].strip()
+        if "clinical_history" in c:
+            hist = c["clinical_history"]
+        qs = [] if c.get("choices_clear") else r["questions"]
+        choices = []
+        for q in qs:
+            ch = {"question": q["question"], "options": q["options"], "answer": q.get("answer")}
+            if q.get("answer_text"):
+                ch["answer_text"] = q["answer_text"]
+            choices.append(ch)
+        authors = c.get("authors", r["authors"])
+        refs = c.get("references", r["references"])
+        disc = c["discussion"] if "discussion" in c else r["discussion"]
+        diag = c["answer_diagnosis"] if "answer_diagnosis" in c else r["answer_diagnosis"]
+        caps_text = " ".join(i["caption"] or "" for i in r["images"])
+        images = []
+        n = 0
+        for im in r["images"]:
+            if not im["on_server"]:
+                report["missing_images"].append((r["id"], im["url"]))
+                continue
+            n += 1
+            base = os.path.join(IMG, "%s_%d" % (r["id"], n))
+            got, used = best_image(im, base, m)
+            if not got and im.get("thumb") and norm_url(im["thumb"]) != im["url"]:
+                # full-size file refused by the server (e.g. 403): keep the thumbnail
+                got = download_image(norm_url(im["thumb"]), base, m)
+                used = norm_url(im["thumb"])
+                if got:
+                    im = dict(im, full_size=False)
+                    report["missing_images"].append((r["id"], im["url"] + " (full size refused; thumbnail kept)"))
+            if not got:
+                n -= 1
+                report["missing_images"].append((r["id"], im["url"]))
+                continue
+            if not im["full_size"]:
+                report["thumb_only"].append((r["id"], used))
+            if not im["linked"]:
+                report["orphans_added"].append((r["id"], used))
+            if used != im["url"]:
+                report["alternates_used"].append((r["id"], used))
+            images.append({"file": got[0], "original_url": used, "width": got[1], "height": got[2],
+                           "bytes": got[3], "caption": im["caption"],
+                           "linked_on_page": im["linked"], "full_size": im["full_size"]})
+        if not images:
+            report["no_images"].append(r["id"])
+        if not diag or not disc:
+            report["no_answer"].append(r["id"])
+        month_name = MONTH_NAMES[r["month"]]
+        au = "; ".join(authors) if authors else None
+        rec = {
+            "id": r["id"],
+            "source": "papsoc_cotm",
+            "source_url": r["source_url"],
+            "title": "Papanicolaou Society of Cytopathology Case of the Month, %s %d" % (month_name, r["year"]),
+            "case_date": "%04d-%02d" % (r["year"], r["month"]),
+            "organ_system": c.get("organ_system"),
+            "reporting_system": c.get("reporting_system"),
+            "specimen": c.get("specimen"),
+            "preparation": c.get("preparation") or detect(caps_text + " " + (hist or ""), PREPS),
+            "stain": c.get("stain") or detect(caps_text, STAINS) or detect(hist, STAINS),
+            "clinical_history": hist,
+            "question": fmt_questions(qs),
+            "choices": choices,
+            "answer_category": c.get("answer_category"),
+            "answer_diagnosis": diag,
+            "discussion": disc,
+            "references": refs,
+            "images": images,
+            "authors": authors,
+            "credit": "Papanicolaou Society of Cytopathology Case of the Month, %s %d%s (papsociety.org)" % (
+                month_name, r["year"], ("; contributed by " + au) if au else ""),
+            "retrieved": today,
+        }
+        if c.get("note"):
+            rec["note"] = c["note"]
+        records.append(rec)
+    with open(CASES + ".tmp", "w") as f:
+        for rec in records:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    os.replace(CASES + ".tmp", CASES)
+    save_manifest(m)
+    with open(os.path.join(RAW, "build_report.json"), "w") as f:
+        json.dump(report, f, indent=1)
+    print("cases:", len(records), "images:", sum(len(r["images"]) for r in records))
+    print(json.dumps({k: len(v) for k, v in report.items()}))
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"

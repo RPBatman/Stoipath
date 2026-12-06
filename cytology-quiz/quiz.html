@@ -27,7 +27,8 @@
   label.ck .n { color:var(--mute); font-size:12px; margin-left:auto; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .case { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr); gap:16px; }
-  @media (max-width:900px) { .case { grid-template-columns:1fr; } }
+  .case > div:first-child { position:sticky; top:10px; align-self:start; }
+  @media (max-width:900px) { .case { grid-template-columns:1fr; } .case > div:first-child { position:static; } }
   .viewer { background:#111; border-radius:10px; position:relative; height:min(68vh,720px); overflow:hidden; cursor:grab; touch-action:none; }
   .viewer img { position:absolute; left:0; top:0; transform-origin:0 0; user-select:none; -webkit-user-drag:none; max-width:none; }
   .vtools { position:absolute; right:8px; top:8px; display:flex; gap:6px; z-index:2; }
@@ -43,6 +44,7 @@
   .choices button.sel { border-color:var(--acc); box-shadow:0 0 0 2px var(--acc) inset; }
   .choices button.right { background:var(--okbg); border-color:var(--ok); }
   .choices button.wrong { background:var(--badbg); border-color:var(--bad); }
+  .srcq { margin:8px 0 12px; } .srcq .q { font-weight:600; font-size:14px; }
   textarea { width:100%; font:inherit; padding:8px; border-radius:7px; border:1px solid var(--line); min-height:60px; }
   .reveal { border-left:4px solid var(--acc); padding-left:12px; }
   .verdict { padding:6px 10px; border-radius:6px; font-weight:600; display:inline-block; }
@@ -119,11 +121,13 @@
           <div id="answerBox">
             <h3 id="mcLabel">Category</h3>
             <div class="choices" id="choices"></div>
+            <div id="srcQs"></div>
             <h3>Your diagnosis / interpretation</h3>
             <textarea id="txtDx" placeholder="e.g. Papillary thyroid carcinoma; or key features and differential"></textarea>
             <div class="row" style="margin-top:8px">
               <button class="primary" id="btnSubmit">Commit answer <kbd>Enter</kbd></button>
               <button id="btnSkip">Skip</button>
+              <button id="btnEnd2">Finish session</button>
             </div>
           </div>
           <div id="revealBox" class="hidden">
@@ -168,11 +172,21 @@ const byId = Object.fromEntries(CASES.map(c => [c.id, c]));
 const LS = "cytoquiz.attempts.v1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
-const SRC_NAME = { bethesda_cervical:"Bethesda cervical atlas (UW–Madison / ASC)", papsoc_atlas:"Papanicolaou Society image atlas", papsoc_cotm:"Papanicolaou Society case of the month" };
+const SRC_NAME = { bethesda_cervical:"Bethesda cervical atlas (UW–Madison / ASC)", papsoc_atlas:"Papanicolaou Society thyroid image atlas", papsoc_cotm:"Papanicolaou Society case of the month",
+  iac:"International Academy of Cytology", efcs:"European Federation of Cytology Societies", bac:"British Association for Cytopathology", eurocytology:"Eurocytology (EU cervical cytology training)",
+  nus_pathweb:"NUS PathWeb cytopathology", sg_cytoquiz:"Society of Cytology Singapore / Cytoweb", jhu_unknowns:"Johns Hopkins cytopathology unknowns", bccancer:"BC Cancer CytoSleuth",
+  usc_cotm:"USC cytopathology case of the month", arup:"ARUP case reports", ucsf:"UCSF cytology case of the week", peir:"UAB PEIR", librepath:"Libre Pathology", wikimedia:"Wikimedia Commons",
+  wisc_paris:"Paris System atlas (UW–Madison / ASC)", wisc_milan:"Milan System atlas (UW–Madison)", wisc_thyroid:"Bethesda thyroid atlas (UW–Madison)", iarc_cervix:"IARC cervical cytology atlas",
+  cytojournal:"CytoJournal quiz cases", basel:"University of Basel cytology quizzes", asc:"American Society of Cytopathology" };
 const ORDER = {
   "Bethesda (cervical)": ["Unsatisfactory for evaluation","NILM","NILM: endometrial cells (≥45 y)","ASC-US","ASC-H","LSIL","HSIL","Squamous cell carcinoma","Atypical glandular cells (AGC)","Adenocarcinoma in situ (AIS)","Adenocarcinoma","Other malignant neoplasm"],
   "Bethesda (thyroid)": ["I. Nondiagnostic","II. Benign","III. Atypia of undetermined significance (AUS)","IV. Follicular neoplasm","V. Suspicious for malignancy","VI. Malignant"],
   "Milan": ["I. Non-diagnostic","II. Non-neoplastic","III. AUS","IVA. Benign neoplasm","IVB. SUMP","V. Suspicious for malignancy","VI. Malignant"],
+  "Papanicolaou Society (pancreaticobiliary)": ["Nondiagnostic","Negative (for malignancy)","Atypical","Neoplastic: benign","Neoplastic: other","Suspicious (for malignancy)","Positive/malignant"],
+  "Papanicolaou Society (respiratory)": ["Nondiagnostic","Negative (for malignancy)","Atypical","Neoplastic (benign neoplasm or low-grade carcinoma)","Suspicious for malignancy","Positive for malignancy"],
+  "International System (serous fluid)": ["Nondiagnostic (ND)","Negative for malignancy (NFM)","Atypia of undetermined significance (AUS)","Suspicious for malignancy (SFM)","Malignant (MAL), primary","Malignant (MAL), secondary"],
+  "IAC Yokohama": ["Insufficient/inadequate","Benign","Atypical","Suspicious of malignancy","Malignant"],
+  "IAC Sydney": ["Inadequate/non-diagnostic","Benign","Atypical","Suspicious","Malignant"],
   "Paris": ["Non-diagnostic","Negative for HGUC (NHGUC)","Atypical urothelial cells (AUC)","Suspicious for HGUC (SHGUC)","HGUC","Low-grade urothelial neoplasm (LGUN)","Other malignancies"],
 };
 // Category options per system = canonical order plus any other categories present in the data.
@@ -256,7 +270,7 @@ function showImage(c, k) {
 }
 
 /* ---------- case ---------- */
-let cur = null, choice = null, timerH = null, tStart = 0;
+let cur = null, choice = null, timerH = null, tStart = 0, srcAns = [], curQs = [];
 function renderCase() {
   show("vCase");
   const c = cur = byId[session.ids[session.i]]; choice = null;
@@ -277,6 +291,11 @@ function renderCase() {
     $("#choices").innerHTML = OPTIONS[c.reporting_system].map((o, k) => `<button data-v="${esc(o)}">${k < 9 ? `<kbd>${k+1}</kbd> ` : ""}${esc(o)}</button>`).join("");
     $("#choices").onclick = e => { const b = e.target.closest("button"); if (!b || $("#answerBox").classList.contains("done")) return; choice = b.dataset.v; document.querySelectorAll("#choices button").forEach(x => x.classList.toggle("sel", x === b)); };
   }
+  const qs = (c.choices || []).filter(q => q && q.options && q.options.length > 1 && q.answer);
+  $("#srcQs").innerHTML = qs.length ? `<h3>Questions from the source</h3>` + qs.map((q, qi) => `<div class="srcq"><div class="q">${esc(q.question || "Question " + (qi+1))}</div><div class="choices" data-q="${qi}">` +
+      q.options.map((o, k) => `<button data-k="${k}">${"ABCDEFGHIJ"[k]}. ${esc(o)}</button>`).join("") + `</div></div>`).join("") : "";
+  srcAns = qs.map(() => null); curQs = qs;
+  $("#srcQs").onclick = e => { const b = e.target.closest("button"); if (!b || $("#answerBox").classList.contains("done")) return; const box = b.parentElement; srcAns[+box.dataset.q] = +b.dataset.k; box.querySelectorAll("button").forEach(x => x.classList.toggle("sel", x === b)); };
   $("#txtDx").value = "";
   $("#answerBox").classList.remove("hidden", "done"); $("#revealBox").classList.add("hidden");
   document.querySelectorAll("#selfGrade button").forEach(b => b.classList.remove("sel"));
@@ -287,6 +306,7 @@ function submit(skip) {
   const c = cur; clearInterval(timerH);
   const mc = hasMC(c);
   if (!skip && mc && !choice) { alert("Choose a category first (or Skip)."); return; }
+  if (!skip && srcAns.some(a => a === null) && !confirm("Some source questions are unanswered. Commit anyway?")) return;
   $("#answerBox").classList.add("done", "hidden"); $("#revealBox").classList.remove("hidden");
   const mcOk = mc ? (choice === c.answer_category) : null;
   if (mc) {
@@ -301,20 +321,32 @@ function submit(skip) {
   $("#disc").textContent = c.discussion || ""; $("#discH").classList.toggle("hidden", !c.discussion);
   $("#credit").innerHTML = `${esc(c.credit || "")} ${c.source_url ? `· <a href="${esc(c.source_url)}" target="_blank" rel="noopener">original page</a>` : ""}`;
   // pending attempt record; self-grade updates it
-  const rec = { id:c.id, t:new Date().toISOString(), secs:Math.round((Date.now()-tStart)/1000), system:c.reporting_system || null, ref:c.answer_category || null,
+  const qOk = curQs.map((q, qi) => srcAns[qi] !== null && "ABCDEFGHIJ"[srcAns[qi]] === String(q.answer).trim().toUpperCase().charAt(0));
+  document.querySelectorAll("#srcQs .choices").forEach((box, qi) => box.querySelectorAll("button").forEach(b => {
+    const k = +b.dataset.k, q = curQs[qi]; if ("ABCDEFGHIJ"[k] === String(q.answer).trim().toUpperCase().charAt(0)) b.classList.add("right"); else if (srcAns[qi] === k) b.classList.add("wrong"); }));
+  const rec = { qOk, id:c.id, t:new Date().toISOString(), secs:Math.round((Date.now()-tStart)/1000), system:c.reporting_system || null, ref:c.answer_category || null,
                 chose: skip ? "(skipped)" : (choice || null), mcOk, dx:typed, self:null, score:0, organ:c.organ_system || null, source:c.source };
-  rec.score = skip ? 0 : (mc ? (mcOk ? 1 : 0) : 0);
+  rec.score = skip ? 0 : scoreOf(rec);
   session.results[session.i] = rec; attempts.push(rec); save();
   if (mc) document.querySelectorAll("#choices button").forEach(b => { if (b.dataset.v === c.answer_category) b.classList.add("right"); else if (b.dataset.v === choice) b.classList.add("wrong"); });
-  $("#answerBox").classList.toggle("hidden", !mc); // keep the choices visible for comparison
+  $("#answerBox").classList.toggle("hidden", !mc && !curQs.length); // keep the choices visible for comparison
   $("#btnSubmit").parentElement.classList.toggle("hidden", true);
   $("#txtDx").disabled = true;
+  $("#revealBox").scrollIntoView({ behavior:"smooth", block:"start" });
+}
+// Score = mean of the objective parts (reporting-system category, source questions) and, once given, the self-grade of the diagnosis.
+function scoreOf(r) {
+  const parts = [];
+  if (r.mcOk !== null) parts.push(r.mcOk ? 1 : 0);
+  for (const q of r.qOk || []) parts.push(q ? 1 : 0);
+  if (r.self !== null) parts.push(r.self / 2);
+  return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
 }
 function selfGrade(g) {
   const rec = session.results[session.i]; if (!rec) return;
   rec.self = g;
   // Score: category cases use the category result, nudged down if the diagnosis was missed; others use the self-grade.
-  rec.score = hasMC(cur) ? (rec.mcOk ? (g === 0 ? 0.5 : 1) : (g === 2 ? 0.5 : 0)) : g / 2;
+  if (rec.chose !== "(skipped)") rec.score = scoreOf(rec);
   save();
   document.querySelectorAll("#selfGrade button").forEach(b => b.classList.toggle("sel", +b.dataset.g === g));
   document.querySelectorAll("#selfGrade button").forEach(b => b.style.fontWeight = +b.dataset.g === g ? "700" : "");
@@ -328,7 +360,7 @@ $("#btnSubmit").onclick = () => submit(false);
 $("#btnSkip").onclick = () => submit(true);
 $("#selfGrade").onclick = e => { const b = e.target.closest("button"); if (b) selfGrade(+b.dataset.g); };
 $("#btnNext").onclick = next;
-$("#btnEnd").onclick = () => renderStats(session.results.filter(Boolean), "This session");
+$("#btnEnd").onclick = $("#btnEnd2").onclick = () => { $("#btnSubmit").parentElement.classList.remove("hidden"); $("#txtDx").disabled = false; renderStats(session.results.filter(Boolean), "This session"); };
 document.addEventListener("keydown", e => {
   if ($("#vCase").classList.contains("hidden")) return;
   const typing = document.activeElement === $("#txtDx");
@@ -354,7 +386,7 @@ function renderStats(list, title) {
     Category accuracy <b>${pct(mcList.filter(r=>r.mcOk).length, mcList.length)}</b> on ${mcList.length} category cases.
     Self-graded diagnoses: ${list.filter(r=>r.self===2).length} correct, ${list.filter(r=>r.self===1).length} partly, ${list.filter(r=>r.self===0).length} missed, ${list.filter(r=>r.self===null).length} ungraded.
     Mean time per case ${list.length ? Math.round(secs/list.length) : 0} s.</p>
-    <p class="small muted">Scoring: category cases score 1 for the right category (0.5 if your diagnosis was graded “missed”), 0 for the wrong one (0.5 if your diagnosis was graded correct). Other cases score your self-grade (1, 0.5 or 0).</p>
+    <p class="small muted">Scoring: each case scores the mean of its parts — the reporting-system category (right/wrong), each question supplied by the source (right/wrong), and your self-grade of the diagnosis (1, 0.5 or 0). A case counts as missed below 1.</p>
     ${title !== "All attempts" ? `<button id="btnAll">Show all my attempts</button>` : ""}`;
   const b = $("#btnAll"); if (b) b.onclick = () => renderStats(attempts, "All attempts");
   // by category

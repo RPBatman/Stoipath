@@ -264,6 +264,14 @@ def img_dims(b):
         return im.size, im.format
 
 
+SIDE_DIR = os.path.join(CACHE_DIR, "sidecars")
+
+
+def side(dest, ext):
+    os.makedirs(SIDE_DIR, exist_ok=True)
+    return os.path.join(SIDE_DIR, os.path.basename(dest) + ext)
+
+
 def download_best(display_src, fullsize_src, dest_base):
     """Download original (non-prefixed) image; fall back to normal_/thumb_ only on 404.
     Returns dict with file path, url, width, height, variant, bytes."""
@@ -283,8 +291,8 @@ def download_best(display_src, fullsize_src, dest_base):
         if url in seen:
             continue
         seen.add(url)
-        if os.path.exists(dest) and os.path.exists(dest + ".src"):
-            with open(dest + ".src") as f:
+        if os.path.exists(dest) and os.path.exists(side(dest, ".src")):
+            with open(side(dest, ".src")) as f:
                 meta = json.load(f)
             with open(dest, "rb") as f:
                 b = f.read()
@@ -306,7 +314,7 @@ def download_best(display_src, fullsize_src, dest_base):
         meta = {"original_url": url, "variant": variant.split("(")[0]}
         with open(dest, "wb") as f:
             f.write(b)
-        with open(dest + ".src", "w") as f:
+        with open(side(dest, ".src"), "w") as f:
             json.dump(meta, f)
         meta.update(width=w, height=h, bytes=len(b), file=dest)
         return meta
@@ -346,6 +354,8 @@ def specimen_prep(info, album):
     alb = (album or "").lower()
     if "frozen section" in alb:
         specimen = "Thyroid, frozen section"
+    elif prep_raw and re.match(r"histolog", prep_raw, re.I):
+        specimen = "Thyroid, histologic section (surgical follow-up)"
     elif prep_raw and re.search(r"fine needle|fna", prep_raw, re.I):
         specimen = "Thyroid fine-needle aspiration"
     else:
@@ -358,6 +368,8 @@ def specimen_prep(info, album):
         prep = "SurePath"
     elif "liquid" in p or "liquid based" in alb:
         prep = "liquid-based preparation"
+    elif p.startswith("histolog"):
+        prep = "histologic section"
     elif "cell block" in p:
         prep = "cell block"
     elif "frozen" in p or "frozen section" in alb:
@@ -371,15 +383,23 @@ def stain_norm(s):
     if not s:
         return None
     t = s.lower()
+    if "pap" in t and "diff" in t:
+        return "Papanicolaou and Diff-Quik"
     if "pap" in t:
         return "Papanicolaou"
     if "diff" in t:
         return "Diff-Quik"
     if "romanowsky" in t or "giemsa" in t or "wright" in t:
-        return s.replace(" Stain", "").strip()
-    if "h&e" in t or "hematoxylin" in t or t.strip() in ("he", "h & e"):
+        return "Romanowsky (modified Giemsa)" if "giemsa" in t else "Romanowsky"
+    if re.search(r"h\s*(&|and)\s*e|hematoxylin", t):
         return "H&E"
+    if len(t.strip()) <= 2:
+        return None  # ambiguous abbreviation (raw value kept in source_meta)
     return s
+
+
+GENERIC_ALBUMS = ("metastatic tumors", "other", "carcinoma with mixed features", "non-hodgkin lymphoma",
+                  "suspicious for metastatic carcinoma")
 
 
 def build_record(pid, alb, d, img, today, normal_chk):
@@ -390,7 +410,8 @@ def build_record(pid, alb, d, img, today, normal_chk):
     stain = stain_norm(info.get("Type of Stain"))
     if stain is None and "romanowsky" in (alb.get("album") or "").lower():
         stain = "Romanowsky"
-    if stain is None and "papanicolaou stain" in (alb.get("album") or "").lower():
+    if stain is None and "papanicolaou stain" in (alb.get("album") or "").lower() \
+            and (info.get("Type of Stain") or "P").strip().upper() == "P":
         stain = "Papanicolaou"
     desc = info.get("Image Description")
     title = d["title"]
@@ -409,6 +430,11 @@ def build_record(pid, alb, d, img, today, normal_chk):
         disc.append("Keywords: %s" % ", ".join(info["Keywords"]))
     if info.get("Magnification"):
         disc.append("Magnification: %s" % info["Magnification"])
+    answer_dx = diag_from_album(alb.get("album"), cat_id)
+    if any(g in (alb.get("album") or "").lower() for g in GENERIC_ALBUMS):
+        spec = desc or title
+        if spec and spec.lower().rstrip(".") not in answer_dx.lower():
+            answer_dx = "%s: %s" % (answer_dx, spec.rstrip("."))
     rel_file = os.path.relpath(img["file"], OUT_DIR) if img else None
     file_info = {k: v for k, v in info.items() if k not in ("Keywords",)}
     rec = {
@@ -423,8 +449,8 @@ def build_record(pid, alb, d, img, today, normal_chk):
         "clinical_history": None,
         "question": None,
         "answer_category": bcat,
-        "answer_diagnosis": diag_from_album(alb.get("album"), cat_id),
-        "discussion": " ".join(disc) or None,
+        "answer_diagnosis": answer_dx,
+        "discussion": " ".join(x if x.endswith(".") else x + "." for x in disc) or None,
         "images": [{
             "file": rel_file,
             "original_url": img["original_url"] if img else None,
@@ -453,6 +479,8 @@ def build_record(pid, alb, d, img, today, normal_chk):
             "image_bytes": img["bytes"] if img else None,
             "intermediate_check": normal_chk,
             "unlisted_album": bool(alb.get("unlisted")),
+            "is_histology": bool(re.match(r"histolog|frozen", (prep_raw or "").lower())
+                                 or "frozen section" in (alb.get("album") or "").lower()),
         },
     }
     return rec
@@ -497,7 +525,7 @@ def main():
                 failures.append({"pid": pid, "status": "all image variants failed"})
             chk = None
             if img and not args.no_normal_check:
-                chkp = img["file"] + ".chk"
+                chkp = side(img["file"], ".chk")
                 if os.path.exists(chkp):
                     with open(chkp) as f:
                         chk = json.load(f)

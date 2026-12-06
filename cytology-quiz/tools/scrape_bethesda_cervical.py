@@ -39,6 +39,7 @@ IMG_DIR = os.path.join(OUT, "images")
 RAW = os.path.join(OUT, "_raw")
 CASES = os.path.join(OUT, "cases.jsonl")
 MISS_RUN = 50
+SKIPPED = []  # (site id, reason) for items left out of a build because downloads are incomplete
 
 CHAPTERS = {  # Bethesda System 3rd edition (2015) chapter titles, as used by the atlas
     "1": "Specimen Adequacy",
@@ -285,8 +286,10 @@ def categorize(name, chapter, prep):
         return None
     if re.search(r"\bvs\.?\b|versus|borderline\)", t) and not re.search(r"satisfactory", t):
         return None
-    if re.search(r"endometrial cells (are )?present in a woman", t):
+    if re.search(r"endometrial cells (are )?(present in|shed by) a woman", t):
         return "endometrial cells (woman >=45 y)"
+    if re.search(r"^other malignant neoplasm", t):
+        return "other malignant neoplasm"
     cats = []
     t2 = t
     if re.search(r"unsatisfactory", t2):
@@ -335,7 +338,7 @@ def categorize(name, chapter, prep):
 def ahash(path, n=16):
     with Image.open(path) as im:
         g = im.convert("L").resize((n, n), Image.LANCZOS)
-        px = list(g.getdata())
+        px = list(g.tobytes())
     avg = sum(px) / len(px)
     return int("".join("1" if p > avg else "0" for p in px), 2)
 
@@ -348,6 +351,9 @@ def build(items, probe_res):
     by_id = {x["Id"]: x for x in items}
     for sid in sorted(by_id):
         x = by_id[sid]
+        if not os.path.exists(item_path(sid)):
+            SKIPPED.append((sid, "item page not downloaded"))
+            continue
         page = rtext(item_path(sid))
         pre = "ContentPlaceHolder1_AtlasInterpretation"
         divs = view_divs(page, pre)
@@ -367,15 +373,23 @@ def build(items, probe_res):
         ext = os.path.splitext(urllib.parse.unquote(url))[1].lower() or ".jpg"
         stem = f"bwisc-{sid:04d}_1"
         fpath = os.path.join(IMG_DIR, stem + (".png" if ext in (".tif", ".tiff") else ext))
-        with Image.open(fpath) as im:
-            w, h = im.size
-        hashes[sid] = ahash(fpath)
+        if not os.path.exists(fpath) and not url.lower().endswith("/no_image.jpg"):
+            SKIPPED.append((sid, "image not downloaded"))
+            continue
+        w = h = None
+        if os.path.exists(fpath) and not url.lower().endswith("/no_image.jpg"):
+            with Image.open(fpath) as im:
+                w, h = im.size
+            hashes[sid] = ahash(fpath)
         birst = None
         bhref = href_of(page, pre + "_hlkLargeBirstImage")
         if bhref:
             bstem = f"bwisc-{sid:04d}_birst"
             bext = os.path.splitext(bhref)[1].lower() or ".jpg"
             bpath = os.path.join(IMG_DIR, bstem + (".png" if bext in (".tif", ".tiff") else bext))
+            if not os.path.exists(bpath):
+                SKIPPED.append((sid, "BIRST graph not downloaded"))
+                continue
             with Image.open(bpath) as im:
                 bw, bh = im.size
             birst = {"file": os.path.relpath(bpath, OUT), "original_url": abs_url(bhref), "width": bw, "height": bh,
@@ -435,6 +449,11 @@ def build(items, probe_res):
                 "converted_from_tiff": ext in (".tif", ".tiff"),
             },
         }
+        if url.lower().endswith("/no_image.jpg"):  # site placeholder: no real image for this item
+            rec["images"] = []
+            rec["extra"]["image_missing_on_site"] = True
+            if os.path.exists(fpath):
+                os.remove(fpath)
         records.append(rec)
 
     # ---- self test
@@ -466,7 +485,7 @@ def build(items, probe_res):
                 w, h = im.size
             hsh = ahash(fpath)
             best = sorted(((bin(hsh ^ v).count("1"), k) for k, v in hashes.items()))[:1]
-            related = [f"bwisc-{best[0][1]:04d}"] if best and best[0][0] <= 40 else []
+            related = [f"bwisc-{best[0][1]:04d}"] if best and best[0][0] <= 12 else []
             interp = ad.get("Interpretation", (None, None))[1]
             notes = ad.get("Notes", (None, None))[1]
             hist = qd.get("ClinicHistory", (None, None))[1]
@@ -475,9 +494,9 @@ def build(items, probe_res):
                 "id": f"bwisc-st{n:02d}",
                 "source": "bethesda_cervical",
                 "source_url": BASE + "selftest.aspx",
-                "organ_system": "Gynecologic",
+                "organ_system": "Anal" if re.search(r"\banal\b", (hist or "").lower()) else "Gynecologic",
                 "reporting_system": "Bethesda (cervical)",
-                "specimen": "Cervical Pap test",
+                "specimen": "Anal Pap test" if re.search(r"\banal\b", (hist or "").lower()) else "Cervical Pap test",
                 "preparation": PREP.get(prep_raw) if prep_raw else None,
                 "stain": "Papanicolaou",
                 "clinical_history": hist,
@@ -517,9 +536,9 @@ def main():
     for d in (IMG_DIR, RAW, os.path.join(RAW, "items")):
         os.makedirs(d, exist_ok=True)
     delay = a.delay
-    if delay is None:
+    if delay is None and not a.build_only:
         delay = robots_delay() or 1.0
-    delay = max(delay, 0.34)
+    delay = max(delay or 1.0, 0.34)
     F = Fetcher(delay)
     print(f"delay {delay}s", flush=True)
     items = get_lists(F)
@@ -545,7 +564,8 @@ def main():
                 href = href_of(page, pre + "_hlkLargeImage") or by_img(items, sid)
                 url = abs_url(href)
                 ext = os.path.splitext(urllib.parse.unquote(url))[1].lower() or ".jpg"
-                download(F, url, os.path.join(IMG_DIR, f"bwisc-{sid:04d}_1"), ext)
+                if not url.lower().endswith("/no_image.jpg"):
+                    download(F, url, os.path.join(IMG_DIR, f"bwisc-{sid:04d}_1"), ext)
                 bh = href_of(page, pre + "_hlkLargeBirstImage")
                 if bh:
                     bu = abs_url(bh)
@@ -562,6 +582,9 @@ def main():
         wjson(os.path.join(RAW, "failures.json"), failures)
     recs, st = build(items, None)
     print(f"built {len(recs)} atlas records + {len(st)} self-test records; failures {failures}", flush=True)
+    if SKIPPED:
+        print(f"skipped {len(SKIPPED)} items (incomplete downloads; rerun without --build-only to resume): "
+              f"{[i for i, _ in SKIPPED]}", flush=True)
 
 
 def by_img(items, sid):
