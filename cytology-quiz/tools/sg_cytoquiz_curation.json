@@ -1,74 +1,268 @@
 {
-  "_note": "Hand-curated fields for sg_cytoquiz (blog.nus.edu.sg/cytoweb). Keys are WordPress page ids. Categories only where the source states them or the mapping is unambiguous.",
-  "cotm": {
-    "156":  {"organ_system": "Pancreas", "specimen": "EUS-FNA, pancreatic head mass", "reporting_system": "Papanicolaou Society (pancreaticobiliary)", "answer_category": "Malignant", "answer_diagnosis": "Adenocarcinoma (pancreas)"},
-    "388":  {"organ_system": "Gastrointestinal", "specimen": "EUS-FNA, submucosal mass at gastro-oesophageal junction", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Gastrointestinal stromal tumour"},
-    "836":  {"organ_system": "Serous effusion", "specimen": "Pleural fluid with cell block", "reporting_system": "International System (serous fluid)", "answer_category": "Negative for malignancy (NFM)", "answer_diagnosis": "Negative for malignant cells: signet-ring-like cells are macrophages (CD163+, EP4-, WT1-)"},
-    "839":  {"organ_system": "Skin / subcutis", "specimen": "FNA, subcutaneous neck lump", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Basaloid neoplasm, favour pilomatrixoma"},
-    "847":  {"organ_system": "Bone", "specimen": "Imprint of CT-guided core biopsy, scapular lytic lesion", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Langerhans cell histiocytosis"},
-    "1134": {"organ_system": "Mediastinum", "specimen": "Intraoperative imprint, anterior mediastinal mass", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Seminoma (mediastinal)"},
-    "1168": {"organ_system": "Soft tissue", "specimen": "FNA, posterior neck lump", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Nodular fasciitis"},
-    "1214": {"organ_system": "Lung", "specimen": "FNA, endobronchial lesion (left main bronchus)", "reporting_system": "WHO lung cytology", "answer_category": "Malignant", "answer_diagnosis": "Adenoid cystic carcinoma (bronchus)"},
-    "1460": {"organ_system": "Pancreas", "specimen": "EUS-FNA, pancreatic neck cyst (clear watery fluid)", "reporting_system": "Papanicolaou Society (pancreaticobiliary)", "answer_category": "Neoplastic: benign", "answer_diagnosis": "Serous microcystic adenoma (serous cystadenoma)"},
-    "1505": {"organ_system": "Central nervous system", "specimen": "Intraoperative crush preparation, intradural lumbar spinal mass", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Ependymoma"},
-    "1536": {"organ_system": "Urine", "specimen": "Ileal conduit urine", "reporting_system": "Paris", "answer_category": "Negative for high-grade urothelial carcinoma (NHGUC)", "answer_diagnosis": "No malignant cells seen; vegetable cell contaminant from urostomy bag adhesive"},
-    "1560": {"organ_system": "Lung", "specimen": "EBUS-FNA, lung mass", "reporting_system": "WHO lung cytology", "answer_category": "Malignant", "answer_diagnosis": "Adenocarcinoma (lung)"},
-    "1616": {"organ_system": "Lung", "specimen": "Bronchoalveolar lavage", "reporting_system": "WHO lung cytology", "answer_category": "Benign", "answer_diagnosis": "Corpora amylacea"},
-    "1639": {"organ_system": "Pancreas", "specimen": "EUS-FNA, pancreatic tail nodule", "reporting_system": "Papanicolaou Society (pancreaticobiliary)", "answer_category": "Neoplastic: other", "answer_diagnosis": "Solid pseudopapillary neoplasm"},
-    "1681": {"organ_system": "Peritoneum", "specimen": "FNA of omental/peritoneal nodule at laparoscopy", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Desmoplastic small round cell tumour"},
-    "1711": {"organ_system": "Pancreas", "specimen": "EUS-FNA, pancreatic neck mass", "reporting_system": "Papanicolaou Society (pancreaticobiliary)", "answer_category": "Malignant", "answer_diagnosis": "Metastatic adenocarcinoma of likely colorectal origin"},
-    "1777": {"organ_system": "Thyroid", "specimen": "FNA, thyroid nodule", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Infiltrative follicular variant papillary thyroid carcinoma with pre-surgical treatment-related atypia"},
-    "1830": {"organ_system": "Thyroid", "specimen": "FNA, thyroid mass (smears and cell block)", "reporting_system": "Bethesda (thyroid)", "answer_category": "VI. Malignant", "answer_diagnosis": "Anaplastic thyroid carcinoma"},
-    "1860": {"organ_system": "Soft tissue / bone (metastasis)", "specimen": "FNA, temporal (greater wing of sphenoid) mass", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Metastatic hepatocellular carcinoma"},
-    "1879": {"organ_system": "Thyroid", "specimen": "FNA, thyroid mass", "reporting_system": "Bethesda (thyroid)", "answer_category": "VI. Malignant", "answer_diagnosis": "Metastatic adenocarcinoma (oesophageal primary)"},
-    "1908": {"organ_system": "Pancreas", "specimen": "EUS-FNA and core biopsy, pancreatic body mass", "reporting_system": "Papanicolaou Society (pancreaticobiliary)", "answer_category": "Malignant", "answer_diagnosis": "Undifferentiated carcinoma with osteoclast-like giant cells (pancreas)"},
-    "1971": {"organ_system": "Salivary", "specimen": "FNA, jaw lump", "reporting_system": "Milan", "answer_category": "VI. Malignant", "answer_diagnosis": "High grade carcinoma, with features suggestive of salivary duct carcinoma"},
-    "2025": {"organ_system": "Lymph node", "specimen": "US-guided FNA, level II cervical lymph node", "reporting_system": "IAC Sydney (lymph node)", "answer_category": "Malignant", "answer_diagnosis": "Metastatic non-keratinizing (nasopharyngeal) carcinoma, undifferentiated type"},
-    "2067": {"organ_system": "Lymph node", "specimen": "FNA, cervical lymph node", "reporting_system": "IAC Sydney (lymph node)", "answer_category": "Malignant", "answer_diagnosis": "Metastatic adenocarcinoma of prostate origin"},
-    "2093": {"organ_system": "Salivary", "specimen": "FNA, facial (parotid region) mass", "reporting_system": "Milan", "answer_category": "VI. Malignant", "answer_diagnosis": "Salivary duct carcinoma"},
-    "2112": {"organ_system": "Salivary", "specimen": "FNA, submandibular gland", "reporting_system": "none", "answer_category": null, "answer_diagnosis": "Secretory carcinoma"}
+ "_note": "Hand-curated fields for sg_cytoquiz (blog.nus.edu.sg/cytoweb). Keys are WordPress page ids. Categories only where the source states them or the mapping is unambiguous. Copied text (history, questions, explanations) removed: the site forbids copying without written permission.",
+ "cotm": {
+  "156": {
+   "organ_system": "Pancreas",
+   "specimen": "EUS-FNA, pancreatic head mass",
+   "reporting_system": "Papanicolaou Society (pancreaticobiliary)",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Adenocarcinoma (pancreas)"
   },
-  "quiz": {
-    "2132": {"issue": "CytoPage Vol 4 (1), December 2022", "organ_system": "Serous effusion", "specimen": "Peritoneal washing", "reporting_system": "International System (serous fluid)", "answer_category": "Negative for malignancy (NFM)",
-             "answer_diagnosis": "Artefact (imposter mucin) from suction canister liner bag",
-             "clinical_history": "A 50 year old lady presents with abdominal distension with large amounts of ascites. She underwent laparoscopy and cytologic images of her peritoneal washing are obtained.",
-             "question": "What is the diagnosis?",
-             "choices": [{"question": "What is the diagnosis?", "options": ["Acellular mucin", "Artefact (imposter mucin)", "Metastatic mucinous adenocarcinoma"], "answer": "B", "answer_text": "Artefact (imposter mucin)"}]},
-    "2150": {"issue": "CytoPage Vol 5 (1), June 2023", "organ_system": "Salivary", "specimen": "FNA and cell block, floor of mouth mass", "reporting_system": "none", "answer_category": null,
-             "answer_diagnosis": "High grade secretory carcinoma (ETV6-NTRK3 fusion); cytologic differential secretory carcinoma vs salivary duct carcinoma",
-             "clinical_history": "A 68 year old man presented with a 4cm floor of mouth mass. Fine needle aspirate cytology and cell block revealed the following (A: Diff-Quik, B: Pap, C: H&E cell block, D: GATA3 immunoperoxidase). Tumour cells demonstrated about 50% positivity for androgen receptor, with positivity for GATA3 and negativity for S100. There is only rare focal positivity for p63 and DOG1. HER2 showed about 20% 2+ positivity.",
-             "question": "What is the likeliest differential diagnostic pair?",
-             "choices": [{"question": "What is the likeliest differential diagnostic pair?", "options": ["Secretory carcinoma vs Salivary duct carcinoma", "Acinic cell carcinoma vs Adenoid cystic carcinoma", "Mucoepidermoid carcinoma vs Adenocarcinoma NOS", "Squamous cell carcinoma vs Epithelial-myoepithelial carcinoma"], "answer": "A", "answer_text": "Secretory carcinoma vs Salivary duct carcinoma"}]},
-    "2159": {"issue": "CytoPage Vol 5 (2), December 2023", "organ_system": "Lymph node", "specimen": "FNA, para-oesophageal lymph node", "reporting_system": "IAC Sydney (lymph node)", "answer_category": "Malignant",
-             "answer_diagnosis": "Metastatic clear cell renal cell carcinoma",
-             "clinical_history": "A 67 year old man presents with an enhancing mass in the pancreatic body and enlarged para-oesophageal lymph nodes. Further imaging reveals a right upper lung nodule as well as a possible enhancing lesion in the rectosigmoid. Fine needle aspirate cytology of a para-oesophageal node revealed the following (upper row Pap stain; lower row DQ stain).",
-             "question": "What is the likeliest diagnosis?",
-             "choices": [{"question": "What is the likeliest diagnosis?", "options": ["Metastatic colorectal adenocarcinoma", "Metastatic lung adenocarcinoma", "Metastatic clear cell renal cell carcinoma", "Metastatic pancreatic ductal adenocarcinoma", "Metastatic neuroendocrine carcinoma"], "answer": "C", "answer_text": "Metastatic clear cell renal cell carcinoma"}]},
-    "2169": {"issue": "CytoPage Vol 6 (1), June 2024", "organ_system": "Serous effusion", "specimen": "Ascitic fluid (no cell block)", "reporting_system": "International System (serous fluid)", "answer_category": "Atypia of undetermined significance (AUS)",
-             "answer_diagnosis": "Atypical mesothelial cells (cytology); peritoneal biopsy: malignant epithelioid mesothelioma (BAP1 loss)",
-             "clinical_history": "A 72 year old man presents with recurrent ascites. The cytology shows singly scattered atypical cells with vacuolated cytoplasm and some nuclear pleomorphism and prominent nucleoli, with an absence of prominent cellular aggregates. There was insufficient cellularity to perform a cell block for further ancillary tests.",
-             "question": "Do you favour these cells to be of mesothelial origin, metastatic carcinoma or histiocytes? And how would you have called it, in the absence of a cell block?",
-             "choices": [{"question": "Do you favour these cells to be:", "options": ["Mesothelial origin", "Metastatic carcinoma", "Histiocytes"], "answer": "A", "answer_text": "Mesothelial origin"}]},
-    "2181": {"issue": "CytoPage Vol 6 (2), December 2024", "organ_system": "Head and neck", "specimen": "US-guided FNA of four head and neck lesions (cases A-D)", "reporting_system": "none", "answer_category": null,
-             "answer_diagnosis": "Case D: metastatic squamous cell carcinoma to cervical lymph node (base of tongue primary). A: radiation-induced change; B: inflamed branchial cleft cyst; C: Warthin tumour with degenerate orangeophilic cells",
-             "clinical_history": "Case A (Papanicolaou, 400x): 72 year old Chinese man with a history of left alveolar SCC s/p resection and adjuvant radiotherapy. Right cervical LN, US-guided FNA. Case B (Hemacolor, 400x): 30 year old Chinese lady with a painful left neck swelling for 3 weeks. US shows a 3 cm unilocular cystic lesion along the right neck. Right lateral neck lump, US-guided FNA. Case C (Papanicolaou, 400x): 62 year old Malay man with a smoking history of 30 pack years, now presents with a right angle of jaw swelling for 6 months. US shows a 2.5 cm heterogenous solid-cystic lesion. Right parotid lump, US-guided FNA. Case D (Hemacolour, 400x): 70 year old Chinese man presented with a right neck lump for 4 months' duration. He also reported a significant loss of weight of over 10kg in the past 3 months, with loss of appetite. US reveals an enlarged 3 cm lymph node in the right neck, with cystic change. Other smaller sub-centimetre matted nodes can be seen. Right cervical LN, US-guided FNA.",
-             "question": "Which of the following head and neck cytology specimens show malignant squamous cells? (Images 1-4 = cases A-D)",
-             "choices": [{"question": "Which of the following head and neck cytology specimens show malignant squamous cells?", "options": ["Case A", "Case B", "Case C", "Case D", "None of the above"], "answer": "D", "answer_text": "Case D"}]},
-    "2261": {"issue": "CytoPage Vol 7 (1), September 2025", "organ_system": "Pancreas", "specimen": "EUS-FNA, solid pancreatic head mass", "reporting_system": "Papanicolaou Society (pancreaticobiliary)", "answer_category": "Neoplastic: benign",
-             "answer_diagnosis": "Serous cystadenoma (solid, Dotatate-avid, SSTR2+)",
-             "clinical_history": "A 40 year old man was found to have an incidental 2.5cm solid head of pancreas mass during health screening. Further investigations revealed uptake of Dotatate tracer during a PET/CT Dotatate scan, raising the possibility of a pancreatic neuroendocrine tumour (PNET). Endoscopic ultrasound guided fine needle aspiration yielded the following.",
-             "question": "Which differential diagnosis can be excluded during the immunohistochemical workup of this case?",
-             "choices": [{"question": "Which differential diagnosis can be excluded during the immunohistochemical workup of this case?", "options": ["PNET", "Metastatic renal cell carcinoma", "PEComa", "Serous cystadenoma", "None of the above"], "answer": "E", "answer_text": "None of the above"}]},
-    "2279": {"issue": "CytoPage Vol 8 (1), February 2026", "organ_system": "Lymph node", "specimen": "US-guided FNA, left level 2 cervical lymph node", "reporting_system": "IAC Sydney (lymph node)", "answer_category": "Malignant",
-             "answer_diagnosis": "Metastatic undifferentiated nasopharyngeal carcinoma (FNA: malignant, metastatic carcinoma; recommend core biopsy)",
-             "clinical_history": "A 67-year-old man presents with an enlarged left level 2 cervical lymph node. Ultrasound-guided FNA of the cervical lymph node is performed. Representative images from the smears are shown. No material is available for ancillary testing.",
-             "question": "Which of the following options reflects the most appropriate diagnostic category and management recommendation for this case, according to the WHO Reporting System for Lymph Node Cytopathology?",
-             "choices": [{"question": "Most appropriate diagnostic category and management recommendation (WHO Reporting System for Lymph Node Cytopathology)?", "options": ["Benign; Material sampled may not correlate with the clinical findings, recommend repeat FNA with ROSE and ancillary testing", "Benign; Recommend correlation with microbiological investigations", "Atypical; Recommend repeat clinical and imaging examination", "Suspicious for malignancy; Recommend repeat FNA with flow cytometry", "Malignant; Recommend core biopsy"], "answer": "E", "answer_text": "Malignant; Recommend core biopsy"}]}
+  "388": {
+   "organ_system": "Gastrointestinal",
+   "specimen": "EUS-FNA, submucosal mass at gastro-oesophageal junction",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Gastrointestinal stromal tumour"
   },
-  "atlas": {
-    "1240": {"organ_system": "Thyroid", "specimen": "Thyroid FNA", "reporting_system": "Bethesda (thyroid)",
-             "sections": {"Benign": "II. Benign", "Atypical": "III. Atypia of undetermined significance (AUS)", "Follicular Neoplasm": "IV. Follicular neoplasm", "Malignant": "VI. Malignant"}},
-    "267":  {"organ_system": "Salivary", "specimen": "Salivary gland FNA", "reporting_system": "Milan",
-             "sections": {"Non-neoplastic entities": "II. Non-neoplastic", "Benign Neoplasm": "IVA. Benign neoplasm", "Malignant": "VI. Malignant"}}
+  "836": {
+   "organ_system": "Serous effusion",
+   "specimen": "Pleural fluid with cell block",
+   "reporting_system": "International System (serous fluid)",
+   "answer_category": "Negative for malignancy (NFM)",
+   "answer_diagnosis": "Negative for malignant cells: signet-ring-like cells are macrophages (CD163+, EP4-, WT1-)"
+  },
+  "839": {
+   "organ_system": "Skin / subcutis",
+   "specimen": "FNA, subcutaneous neck lump",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Basaloid neoplasm, favour pilomatrixoma"
+  },
+  "847": {
+   "organ_system": "Bone",
+   "specimen": "Imprint of CT-guided core biopsy, scapular lytic lesion",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Langerhans cell histiocytosis"
+  },
+  "1134": {
+   "organ_system": "Mediastinum",
+   "specimen": "Intraoperative imprint, anterior mediastinal mass",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Seminoma (mediastinal)"
+  },
+  "1168": {
+   "organ_system": "Soft tissue",
+   "specimen": "FNA, posterior neck lump",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Nodular fasciitis"
+  },
+  "1214": {
+   "organ_system": "Lung",
+   "specimen": "FNA, endobronchial lesion (left main bronchus)",
+   "reporting_system": "WHO lung cytology",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Adenoid cystic carcinoma (bronchus)"
+  },
+  "1460": {
+   "organ_system": "Pancreas",
+   "specimen": "EUS-FNA, pancreatic neck cyst (clear watery fluid)",
+   "reporting_system": "Papanicolaou Society (pancreaticobiliary)",
+   "answer_category": "Neoplastic: benign",
+   "answer_diagnosis": "Serous microcystic adenoma (serous cystadenoma)"
+  },
+  "1505": {
+   "organ_system": "Central nervous system",
+   "specimen": "Intraoperative crush preparation, intradural lumbar spinal mass",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Ependymoma"
+  },
+  "1536": {
+   "organ_system": "Urine",
+   "specimen": "Ileal conduit urine",
+   "reporting_system": "Paris",
+   "answer_category": "Negative for high-grade urothelial carcinoma (NHGUC)",
+   "answer_diagnosis": "No malignant cells seen; vegetable cell contaminant from urostomy bag adhesive"
+  },
+  "1560": {
+   "organ_system": "Lung",
+   "specimen": "EBUS-FNA, lung mass",
+   "reporting_system": "WHO lung cytology",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Adenocarcinoma (lung)"
+  },
+  "1616": {
+   "organ_system": "Lung",
+   "specimen": "Bronchoalveolar lavage",
+   "reporting_system": "WHO lung cytology",
+   "answer_category": "Benign",
+   "answer_diagnosis": "Corpora amylacea"
+  },
+  "1639": {
+   "organ_system": "Pancreas",
+   "specimen": "EUS-FNA, pancreatic tail nodule",
+   "reporting_system": "Papanicolaou Society (pancreaticobiliary)",
+   "answer_category": "Neoplastic: other",
+   "answer_diagnosis": "Solid pseudopapillary neoplasm"
+  },
+  "1681": {
+   "organ_system": "Peritoneum",
+   "specimen": "FNA of omental/peritoneal nodule at laparoscopy",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Desmoplastic small round cell tumour"
+  },
+  "1711": {
+   "organ_system": "Pancreas",
+   "specimen": "EUS-FNA, pancreatic neck mass",
+   "reporting_system": "Papanicolaou Society (pancreaticobiliary)",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Metastatic adenocarcinoma of likely colorectal origin"
+  },
+  "1777": {
+   "organ_system": "Thyroid",
+   "specimen": "FNA, thyroid nodule",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Infiltrative follicular variant papillary thyroid carcinoma with pre-surgical treatment-related atypia"
+  },
+  "1830": {
+   "organ_system": "Thyroid",
+   "specimen": "FNA, thyroid mass (smears and cell block)",
+   "reporting_system": "Bethesda (thyroid)",
+   "answer_category": "VI. Malignant",
+   "answer_diagnosis": "Anaplastic thyroid carcinoma"
+  },
+  "1860": {
+   "organ_system": "Soft tissue / bone (metastasis)",
+   "specimen": "FNA, temporal (greater wing of sphenoid) mass",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Metastatic hepatocellular carcinoma"
+  },
+  "1879": {
+   "organ_system": "Thyroid",
+   "specimen": "FNA, thyroid mass",
+   "reporting_system": "Bethesda (thyroid)",
+   "answer_category": "VI. Malignant",
+   "answer_diagnosis": "Metastatic adenocarcinoma (oesophageal primary)"
+  },
+  "1908": {
+   "organ_system": "Pancreas",
+   "specimen": "EUS-FNA and core biopsy, pancreatic body mass",
+   "reporting_system": "Papanicolaou Society (pancreaticobiliary)",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Undifferentiated carcinoma with osteoclast-like giant cells (pancreas)"
+  },
+  "1971": {
+   "organ_system": "Salivary",
+   "specimen": "FNA, jaw lump",
+   "reporting_system": "Milan",
+   "answer_category": "VI. Malignant",
+   "answer_diagnosis": "High grade carcinoma, with features suggestive of salivary duct carcinoma"
+  },
+  "2025": {
+   "organ_system": "Lymph node",
+   "specimen": "US-guided FNA, level II cervical lymph node",
+   "reporting_system": "IAC Sydney (lymph node)",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Metastatic non-keratinizing (nasopharyngeal) carcinoma, undifferentiated type"
+  },
+  "2067": {
+   "organ_system": "Lymph node",
+   "specimen": "FNA, cervical lymph node",
+   "reporting_system": "IAC Sydney (lymph node)",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Metastatic adenocarcinoma of prostate origin"
+  },
+  "2093": {
+   "organ_system": "Salivary",
+   "specimen": "FNA, facial (parotid region) mass",
+   "reporting_system": "Milan",
+   "answer_category": "VI. Malignant",
+   "answer_diagnosis": "Salivary duct carcinoma"
+  },
+  "2112": {
+   "organ_system": "Salivary",
+   "specimen": "FNA, submandibular gland",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Secretory carcinoma"
   }
+ },
+ "quiz": {
+  "2132": {
+   "issue": "CytoPage Vol 4 (1), December 2022",
+   "organ_system": "Serous effusion",
+   "specimen": "Peritoneal washing",
+   "reporting_system": "International System (serous fluid)",
+   "answer_category": "Negative for malignancy (NFM)",
+   "answer_diagnosis": "Artefact (imposter mucin) from suction canister liner bag"
+  },
+  "2150": {
+   "issue": "CytoPage Vol 5 (1), June 2023",
+   "organ_system": "Salivary",
+   "specimen": "FNA and cell block, floor of mouth mass",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "High grade secretory carcinoma (ETV6-NTRK3 fusion); cytologic differential secretory carcinoma vs salivary duct carcinoma"
+  },
+  "2159": {
+   "issue": "CytoPage Vol 5 (2), December 2023",
+   "organ_system": "Lymph node",
+   "specimen": "FNA, para-oesophageal lymph node",
+   "reporting_system": "IAC Sydney (lymph node)",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Metastatic clear cell renal cell carcinoma"
+  },
+  "2169": {
+   "issue": "CytoPage Vol 6 (1), June 2024",
+   "organ_system": "Serous effusion",
+   "specimen": "Ascitic fluid (no cell block)",
+   "reporting_system": "International System (serous fluid)",
+   "answer_category": "Atypia of undetermined significance (AUS)",
+   "answer_diagnosis": "Atypical mesothelial cells (cytology); peritoneal biopsy: malignant epithelioid mesothelioma (BAP1 loss)"
+  },
+  "2181": {
+   "issue": "CytoPage Vol 6 (2), December 2024",
+   "organ_system": "Head and neck",
+   "specimen": "US-guided FNA of four head and neck lesions (cases A-D)",
+   "reporting_system": "none",
+   "answer_category": null,
+   "answer_diagnosis": "Case D: metastatic squamous cell carcinoma to cervical lymph node (base of tongue primary). A: radiation-induced change; B: inflamed branchial cleft cyst; C: Warthin tumour with degenerate orangeophilic cells"
+  },
+  "2261": {
+   "issue": "CytoPage Vol 7 (1), September 2025",
+   "organ_system": "Pancreas",
+   "specimen": "EUS-FNA, solid pancreatic head mass",
+   "reporting_system": "Papanicolaou Society (pancreaticobiliary)",
+   "answer_category": "Neoplastic: benign",
+   "answer_diagnosis": "Serous cystadenoma (solid, Dotatate-avid, SSTR2+)"
+  },
+  "2279": {
+   "issue": "CytoPage Vol 8 (1), February 2026",
+   "organ_system": "Lymph node",
+   "specimen": "US-guided FNA, left level 2 cervical lymph node",
+   "reporting_system": "IAC Sydney (lymph node)",
+   "answer_category": "Malignant",
+   "answer_diagnosis": "Metastatic undifferentiated nasopharyngeal carcinoma (FNA: malignant, metastatic carcinoma; recommend core biopsy)"
+  }
+ },
+ "atlas": {
+  "1240": {
+   "organ_system": "Thyroid",
+   "specimen": "Thyroid FNA",
+   "reporting_system": "Bethesda (thyroid)",
+   "sections": {
+    "Benign": "II. Benign",
+    "Atypical": "III. Atypia of undetermined significance (AUS)",
+    "Follicular Neoplasm": "IV. Follicular neoplasm",
+    "Malignant": "VI. Malignant"
+   }
+  },
+  "267": {
+   "organ_system": "Salivary",
+   "specimen": "Salivary gland FNA",
+   "reporting_system": "Milan",
+   "sections": {
+    "Non-neoplastic entities": "II. Non-neoplastic",
+    "Benign Neoplasm": "IVA. Benign neoplasm",
+    "Malignant": "VI. Malignant"
+   }
+  }
+ }
 }

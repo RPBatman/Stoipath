@@ -25,6 +25,8 @@ import os
 import re
 import struct
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import urllib.parse
 import urllib.request
@@ -51,14 +53,20 @@ BREAST_CREDIT = ("Image from IARC, Atlas of Breast Cancer Early Detection (IARC 
                  "International Agency for Research on Cancer / WHO (screening.iarc.fr)")
 
 _last = [0.0]
+_lock = threading.Lock()
 
 
-def fetch(url, binary=False, tries=5):
-    for attempt in range(tries):
+def _throttle():
+    with _lock:
         wait = MIN_INTERVAL - (time.time() - _last[0])
         if wait > 0:
             time.sleep(wait)
         _last[0] = time.time()
+
+
+def fetch(url, binary=False, tries=5):
+    for attempt in range(tries):
+        _throttle()
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=60) as r:
@@ -266,6 +274,24 @@ def scrape_cervix():
         path = (by_code[parent][1] + [by_code[parent][0]]) if parent else []
         tree.append((c, extra_names.get(c, f"(unlisted category {c})"), path))
         known.add(c)
+    # prefetch detail pages + images in parallel (global throttle keeps <= 2.5 req/s)
+    jobs = []
+    for cat, label, path in tree:
+        lst, _ = get_page(raw_dir, "atlascyto_list.php", f"cat={cat}&lang=1")
+        for iid, rcat, _cap in parse_list(lst or ""):
+            jobs.append((iid, rcat))
+
+    def pre(job):
+        iid, rcat = job
+        det, _ = get_page(raw_dir, "atlascyto_detail.php", f"Id={iid}&cat={rcat}&flag=0&lang=1")
+        _, imgs = parse_detail(det) if det else (None, [])
+        for k, (href, _c) in enumerate(imgs or [(f"pic/{iid}.jpg", None)], 1):
+            ext = os.path.splitext(href)[1].lower() or ".jpg"
+            fname = f"iarc-{iid}" + (f"_{k}" if len(imgs) > 1 else "") + ext
+            download(urllib.parse.urljoin(BASE + "/", href.replace(" ", "%20")), os.path.join(img_dir, fname))
+    with ThreadPoolExecutor(6) as ex:
+        list(ex.map(pre, jobs))
+    print(f"prefetched {len(jobs)} rows", file=sys.stderr)
     seen = set()
     records = []
     failures = []
