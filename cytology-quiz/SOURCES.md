@@ -13,7 +13,7 @@ kept, and the case opens on the original site.
 |---|---|---|---|
 | Papanicolaou Society of Cytopathology: image atlas (`papsoc_atlas`) | Bethesda thyroid atlas, all 6 categories | quiz: 316 images as full-size originals; 18 histology images excluded | "may be freely used for education" with credit to PSC and TBSRTC |
 | Papanicolaou Society: Case of the Month (`papsoc_cotm`) | 2002–2026 monthly cases with history, multiple-choice questions and discussion | quiz: 102 cases, 620 images; 75 cases have the source's own questions | No reuse statement; credited per case |
-| ASC / UW–Madison: Bethesda cervical atlas (`bethesda_cervical`) | Online atlas of TBSRCC and the self-test | quiz: ~400 atlas figures and 21 self-test cases | ⚠ © UW Board of Regents / ASC; no reuse terms |
+| ASC / UW–Madison: Bethesda cervical atlas (`bethesda_cervical`) | Online atlas of TBSRCC and the self-test | quiz: 426 records (all 409 atlas items, 21 self-test cases; 4 with no image); no unlisted item IDs exist | ⚠ © UW Board of Regents / ASC; no reuse terms |
 | ASC / UW–Madison: Paris atlas (`wisc_paris`) | Paris System atlas and the PIRST self-test | quiz: 122 images (105 figures, 24 self-test); 7 have no image on the site | ⚠ © UW Board of Regents / ASC |
 | ASC / UW–Madison: Milan atlas (`wisc_milan`) | Milan System atlas and the MIRST self-test | quiz: 205 (181 figures, 24 self-test) | ⚠ © UW Board of Regents / ASC |
 | International Academy of Cytology (`iac`) | CytoQuiz 2026: history, multiple-choice questions and answer percentages | quiz: 24 cases, 92 images (up to 4296 px) | No reuse statement; contributors credited |
@@ -36,8 +36,8 @@ kept, and the case opens on the original site.
 | USC cytopathology Case of the Month (`usc_cotm`) | 25 case write-ups | quiz: 25 cases, 113 images | No statement |
 | University of Basel / Pathorama (`basel`) | Urine (52) and lung (30) expert quizzes, 2004–05, with expert answer percentages | quiz: 82 cases, 407 images | © Institut für Pathologie Basel; no reuse terms |
 | UAB PEIR (`peir`) | "Cytologically Yours" cases of the week and unknowns (2013–14), and PEIR cytology images | quiz: 137 records, 350 images | ⚠ Non-commercial educational use of "insubstantial portions"; written permission needed if used as "a substantial component in the curriculum" |
-| Libre Pathology (`librepath`) | Pap test quizzes and cytology images in articles | quiz: whatever has downloaded (Wikimedia rate limit; re-run to complete) | CC BY-NC-SA 4.0 site; image licences recorded per file |
-| Wikimedia Commons (`wikimedia`) | Category:Cytopathology tree, files with a stated diagnosis | quiz: whatever has downloaded (re-run to complete) | CC BY / BY-SA / CC0 / PD, recorded per file with author |
+| Libre Pathology (`librepath`) | Pap test quizzes and cytology images in articles | quiz: 13 records; 271 more listed link-only because upload.wikimedia.org rate-limited this machine (HTTP 429 for 4+ hours). Re-run the scraper elsewhere to fetch them | CC BY-NC-SA 4.0 site; image licences recorded per file |
+| Wikimedia Commons (`wikimedia`) | Category:Cytopathology tree, files with a stated diagnosis | quiz: 7 files; 190 more listed link-only for the same HTTP 429 reason (metadata in `cases_pending.jsonl`) | CC BY / BY-SA / CC0 / PD, recorded per file with author |
 | ARUP case reports (`arup`) | 16 cytopathology cases | link-only | ⚠ Images © Brian Collins MD / ARUP; publication without written permission prohibited |
 | NUS PathWeb | Cytopathology picture atlas and mystery cases | nothing | Site blocks automated access (Imperva); not bypassed |
 | UCSF Cytology Case of the Week | — | nothing | Site blocks automated access (Cloudflare); archive needs a UCSF login |

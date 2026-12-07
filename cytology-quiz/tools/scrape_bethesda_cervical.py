@@ -183,7 +183,8 @@ def item_path(i):
 
 
 def is_item(page):
-    return "AtlasInterpretation_divInterpretation" in page or "AtlasInterpretation_hlkLargeImage" in page
+    # nonexistent ids return the page template with an empty hlkLargeImage (no href) and no text
+    return bool(re.search(r'AtlasInterpretation_hlkLargeImage"[^>]*\bhref=', page))
 
 
 def get_item(F, i):

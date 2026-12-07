@@ -137,10 +137,16 @@ def norm_choices(r):
 
 
 def load(source):
-    path = os.path.join(DATA, source, "cases.jsonl")
-    if not os.path.exists(path):
-        print(f"[skip] {source}: no cases.jsonl", file=sys.stderr)
-        return []
+    """cases.jsonl, plus cases_pending.jsonl (images not yet downloaded -> listed as link-only)."""
+    out = []
+    for name in ("cases.jsonl", "cases_pending.jsonl"):
+        path = os.path.join(DATA, source, name)
+        if os.path.exists(path):
+            out += _load_file(source, path)
+    return out
+
+
+def _load_file(source, path):
     out = []
     with open(path, encoding="utf-8") as fh:
         for n, line in enumerate(fh, 1):

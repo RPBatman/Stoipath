@@ -63,6 +63,6 @@ The record format is defined in [SCHEMA.md](SCHEMA.md).
 - puts organ names into one form;
 - leaves out histology-only items;
 - turns the sources' multiple-choice formats into one format;
-- moves cases with no copyable image into the link-only list.
+- moves cases with no copyable image into the link-only list, including records in `cases_pending.jsonl` whose images have not downloaded yet.
 
 The site survey these sources came from is in [SITES.md](SITES.md) and [SITES.json](SITES.json).
