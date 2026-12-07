@@ -266,7 +266,7 @@ ORGAN_RX = [
     (r"urine|urothel|bladder|urinary", "Urine"), (r"\bCSF\b|cerebrospinal", "CSF"),
     (r"pleura|peritone|ascit|effusion|mesotheli", "Serous effusion"),
     (r"lung|pulmonary|bronch|sputum|\bBAL\b|alveol|pneumocyst", "Lung"), (r"pancrea", "Pancreas"),
-    (r"lymph node|lymphoma|hodgkin", "Lymph node"), (r"liver|hepat", "Liver"), (r"kidney|renal", "Kidney"),
+    (r"lymph node|lymphoma|hodgkin", "Lymph node"), (r"liver|hepat", "Liver"), (r"\bkidney|\brenal", "Kidney"), (r"adrenal", "Adrenal"),
     (r"brain|glio|astrocyt|meningi|CNS|neuro", "CNS"), (r"head and neck", "Head and neck"),
     (r"soft tissue|sarcoma|skeletal muscle", "Soft tissue"), (r"bone", "Bone"),
 ]
