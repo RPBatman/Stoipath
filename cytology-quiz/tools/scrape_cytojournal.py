@@ -32,6 +32,8 @@ import os
 import re
 import ssl
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -66,30 +68,37 @@ class TLS12Adapter(HTTPAdapter):
 
 
 _s = requests.Session()
-_s.headers.update({"User-Agent": UA, "Accept-Language": "en-US,en;q=0.8"})
+_s.headers.update({"User-Agent": UA, "Accept-Language": "en-US,en;q=0.8", "Connection": "close"})
 _s.mount("https://cytojournal.com", TLS12Adapter())
 _s.mount("https://www.cytojournal.com", TLS12Adapter())
 _last = {}
+_lock = threading.Lock()
+WORKERS = 2  # concurrent requests to cytojournal.com (slow server: 5-15 s per response; resets when slower)
 
 
-def fetch(url, data=None, tries=8):
-    host = urllib.parse.urlsplit(url).netloc
-    delay = 2.0
-    for attempt in range(tries):
+def _throttle(host):
+    with _lock:
         wait = MIN_INTERVAL - (time.time() - _last.get(host, 0))
         if wait > 0:
             time.sleep(wait)
         _last[host] = time.time()
+
+
+def fetch(url, data=None, tries=12):
+    host = urllib.parse.urlsplit(url).netloc
+    delay = 2.0
+    for attempt in range(tries):
+        _throttle(host)
         try:
-            r = (_s.post(url, data=data, timeout=120) if data
-                 else _s.get(url, timeout=120))
+            r = (_s.post(url, data=data, timeout=(20, 90)) if data
+                 else _s.get(url, timeout=(20, 90)))
             if r.status_code in (429, 500, 502, 503, 504):
                 raise requests.HTTPError("HTTP %d" % r.status_code)
             return r.status_code, r.content, r.headers.get("content-type", "")
         except requests.RequestException as e:
             print("  retry %d %s: %s" % (attempt + 1, url, str(e)[:120]), file=sys.stderr)
             time.sleep(delay)
-            delay = min(delay * 2, 60)
+            delay = min(delay * 1.5, 30)
     return None, b"", ""
 
 
@@ -160,22 +169,24 @@ def slugify(t):
     return t[:200]
 
 
-def site_page_for(key, title, doi):
-    """Find + cache the cytojournal.com article page whose citation_doi == doi."""
+def site_page_for(key, title, doi, known=None, derivable=False):
+    """Find + cache the cytojournal.com article page whose citation_doi == doi.
+    Tries category-listing URL / title slug first; site search only as a fallback."""
     p = os.path.join(RAW, "site", "page_%s.html" % key)
     if os.path.exists(p):
         return open(p, "rb").read().decode("utf-8", "replace")
-    cands = [SITE + "/" + slugify(title) + "/"]
-    q = " ".join(re.findall(r"[A-Za-z0-9]+", title)[:10])
-    st, body, _ = fetch(SITE + "/?s=" + urllib.parse.quote_plus(q))
-    if st == 200:
-        for u in re.findall(r'href="(https://cytojournal\.com/[a-z0-9-]{15,}/)"', body.decode("utf-8", "replace")):
-            if u not in cands and "/category/" not in u:
-                cands.append(u)
-    for u in cands[:12]:
-        st, body, _ = fetch(u)
+    miss = os.path.join(RAW, "site", "nomatch_%s" % key)
+    if os.path.exists(miss):
+        return None
+    tried = set()
+
+    def try_url(u):
+        if u in tried:
+            return None
+        tried.add(u)
+        st, body, _ = fetch(u, tries=4)
         if st != 200:
-            continue
+            return None
         h = body.decode("utf-8", "replace")
         m = re.search(r'citation_doi" content="([^"]+)', h)
         if m and doi and m.group(1).strip().lower() == doi.lower():
@@ -183,7 +194,29 @@ def site_page_for(key, title, doi):
             with open(p, "wb") as f:
                 f.write(body)
             return h
+        return None
+
+    for u in ([known] if known else []) + [SITE + "/" + slugify(title) + "/"]:
+        h = try_url(u)
+        if h:
+            return h
+    if derivable:
+        return None  # figure URLs can be derived without the (slow) article page
+    q = " ".join(re.findall(r"[A-Za-z0-9]+", title)[:8])
+    st, body, _ = fetch(SITE + "/?s=" + urllib.parse.quote_plus(q), tries=4)
+    if st == 200:
+        for u in re.findall(r'href="(https://cytojournal\.com/[a-z0-9-]{15,}/)"', body.decode("utf-8", "replace")):
+            if "/category/" in u or u.rstrip("/").rsplit("/", 1)[-1] in ("cytopathology-foundation", "peer-review-policies"):
+                continue
+            h = try_url(u)
+            if h:
+                return h
+            if len(tried) > 8:
+                break
     print("  no site page for", key, title[:60], file=sys.stderr)
+    if st == 200:
+        os.makedirs(os.path.dirname(miss), exist_ok=True)
+        open(miss, "w").close()
     return None
 
 
@@ -191,30 +224,41 @@ def fetch_site():
     arts = load_pmc()
     sel = select(arts)
     print("selected from PMC: %d" % len(sel))
+    listed = []
+    for cat in ("quiz-case", "case-report", "case-series"):
+        listed += [(cat, u, t) for u, t in site_category(cat)]
+    by_title = {norm(t): u for _, u, t in listed}
+    # Article pages are slow (often >10 s, then reset); only fetch them when the figure
+    # URLs cannot be derived from the JATS graphic names (BMC-era articles).
+    items = [kv for kv in sorted(sel.items()) if not derived_images(kv[1])]
+    with open(os.path.join(RAW, "site_urls.json"), "w") as f:
+        json.dump({k: by_title[norm(a["title"])] for k, a in sel.items() if norm(a["title"]) in by_title}, f, indent=0)
+    with ThreadPoolExecutor(WORKERS) as ex:
+        for i, _ in enumerate(ex.map(lambda kv: site_page_for(kv[0], kv[1]["title"], kv[1]["doi"],
+                                                              known=by_title.get(norm(kv[1]["title"]))), items)):
+            if i % 5 == 0:
+                print("  site pages: %d/%d" % (i, len(items)), flush=True)
+    # articles listed on cytojournal.com but absent from PMC
     pmc_titles = {norm(a["title"]) for a in arts.values()}
     pmc_dois = {(a["doi"] or "").lower() for a in arts.values()}
-    for i, (key, a) in enumerate(sorted(sel.items())):
-        site_page_for(key, a["title"], a["doi"])
-    # articles listed on cytojournal.com but absent from PMC
     extra = []
-    for cat in ("quiz-case", "case-report", "case-series"):
-        for u, t in site_category(cat):
-            if norm(t) in pmc_titles:
-                continue
-            slug = u.rstrip("/").rsplit("/", 1)[-1]
-            p = os.path.join(RAW, "site", "page_site-%s.html" % slug[:80])
-            body = cached(p, u)
-            if not body:
-                continue
-            h = body.decode("utf-8", "replace")
-            m = re.search(r'citation_doi" content="([^"]+)', h)
-            if m and m.group(1).lower() in pmc_dois:
-                continue
-            m = re.search(r'citation_pdf_url" content="([^"]+)/pdf/([^"/]+)\.pdf', h)
-            if not m:
-                continue
-            xurl = "%s/xml/%s.xml" % (m.group(1), m.group(2))
-            cached(os.path.join(RAW, "site", "xml_site-%s.xml" % slug[:80]), xurl)
+    for cat, u, t in listed:
+        if norm(t) in pmc_titles:
+            continue
+        slug = u.rstrip("/").rsplit("/", 1)[-1]
+        p = os.path.join(RAW, "site", "page_site-%s.html" % slug[:80])
+        body = cached(p, u)
+        if not body:
+            continue
+        h = body.decode("utf-8", "replace")
+        m = re.search(r'citation_doi" content="([^"]+)', h)
+        if m and m.group(1).lower() in pmc_dois:
+            continue
+        m = re.search(r'citation_pdf_url" content="([^"]+)/pdf/([^"/]+)\.pdf', h)
+        if not m:
+            continue
+        xurl = "%s/xml/%s.xml" % (m.group(1), m.group(2))
+        if cached(os.path.join(RAW, "site", "xml_site-%s.xml" % slug[:80]), xurl):
             extra.append((cat, u, t))
     print("site-only articles: %d" % len(extra))
     with open(os.path.join(RAW, "site_only.json"), "w") as f:
@@ -439,7 +483,7 @@ RADIO_WORDS = re.compile(r"\bCT\b|computed tomograph|\bMRI\b|magnetic resonance|
 def fig_kind(cap):
     cyto = bool(CYTO_WORDS.search(cap))
     histo = bool(HISTO_WORDS.search(cap))
-    if cyto and "cell block" in cap.lower() and not re.search(r"resect|excision|biopsy|ectomy", cap, re.I):
+    if cyto and re.search(r"cell[- ]?block", cap, re.I) and not re.search(r"resect|excision|biopsy|ectomy", cap, re.I):
         histo = False
     ihc = bool(IHC_WORDS.search(cap))
     radio = bool(RADIO_WORDS.search(cap))
@@ -497,9 +541,21 @@ LETTER_PATS = [
     re.compile(r"(?:interpretation|answer|diagnosis)\s*(?:is|=)?\s*[:,\-–]?\s*(?:option\s*|choice\s*#?\s*)?" + _LT, re.I),
     re.compile(r"^\s*(?:answers?|ans|a1|q1|1|to q1)\s*(?:to (?:question\s*)?(?:#\s*|number\s*)?1)?\s*[:.\-–)]?\s*"
                r"(?:option\s*|choice\s*#?\s*)?" + _LT, re.I),
+    re.compile(r"q\s*1\s*[-:.)\u2013]\s*" + _LT, re.I),
     re.compile(r"(?:option|choice\s*#?)\s*" + _LT, re.I),
+    re.compile(r"\bis\s*[:\-\u2013]?\s*" + _LT),
     re.compile(r"^\s*" + _LT),
 ]
+
+
+def is_answer(t):
+    if not ANS.search(t):
+        return False
+    if t.rstrip().endswith("?") and len(t) < 300:
+        return False
+    if re.match(r"^\s*q\s*\.?\s*1\s*[:.\-\u2013)]\s*(what|which|identify|how|name|the findings|on review)", t, re.I):
+        return False
+    return True
 
 
 def find_letter(s):
@@ -557,8 +613,9 @@ def parse_quiz(a):
             nxt += 1
         if nxt is not None and nxt < len(B) and B[nxt]["t"] in ("p", "h") and \
                 (B[nxt]["text"].rstrip().endswith("?") or QPARA.search(B[nxt]["text"]) or B[nxt]["t"] == "h"
+                 or (nxt + 1 < len(B) and B[nxt + 1]["t"] == "list" and len(B[nxt]["text"]) < 400)
                  or re.match(r"^(q\s*\d|what|which|identify|name)", B[nxt]["text"], re.I)) and \
-                not ANS.search(B[nxt]["text"]):
+                not is_answer(B[nxt]["text"]):
             qtext = B[nxt]["text"]
             j = nxt
         else:
@@ -576,11 +633,11 @@ def parse_quiz(a):
             k += 1
             break
         if b["t"] == "p":
-            if ANS.search(b["text"]):
+            if is_answer(b["text"]):
                 break
             m = CHOICE.match(b["text"])
             if m:
-                while k < len(B) and B[k]["t"] == "p" and CHOICE.match(B[k]["text"]) and not ANS.search(B[k]["text"]):
+                while k < len(B) and B[k]["t"] == "p" and CHOICE.match(B[k]["text"]) and not is_answer(B[k]["text"]):
                     choices.append(CHOICE.match(B[k]["text"]).group(2).strip())
                     k += 1
                 break
@@ -605,14 +662,14 @@ def parse_quiz(a):
             if nx is not None:
                 ai = nx
             break
-        if b["t"] == "p" and ANS.search(b["text"]):
+        if b["t"] == "p" and is_answer(b["text"]):
             ai = m
             break
         if b["t"] == "p" and re.match(r"^please see", b["text"], re.I):
             continue
         if b["t"] == "h" and re.search(r"explanation|discussion", b["text"], re.I):
             nx = next((x for x in range(m + 1, len(B)) if B[x]["t"] == "p"), None)
-            if nx is not None and (ANS.search(B[nx]["text"]) or find_letter(B[nx]["text"][:40])):
+            if nx is not None and (is_answer(B[nx]["text"]) or find_letter(B[nx]["text"][:40])):
                 ai = nx
             break
         if b["t"] == "h" and re.search(r"additional|question", b["text"], re.I):
@@ -620,13 +677,19 @@ def parse_quiz(a):
     if ai is not None:
         raw = B[ai]["text"]
         letter = find_letter(raw)
-        span = 1
-        while (not letter or len(raw) < 25) and ai + span < len(B) and span <= 2 and B[ai + span]["t"] == "p" \
-                and len(raw) < 140 and not re.match(r"^\s*(Q|question)\s*\d", B[ai + span]["text"], re.I):
-            raw = raw + " " + B[ai + span]["text"]
-            span += 1
-            letter = letter or find_letter(raw.split(" ", 1)[-1] if False else raw)
+        nxt = [x for x in range(ai + 1, min(len(B), ai + 6)) if B[x]["t"] == "p"][:2]
+        for x in nxt:
+            if (letter and len(raw) >= 25) or len(raw) >= 140 or \
+                    re.match(r"^\s*(Q|question)\s*\d", B[x]["text"], re.I):
+                break
+            raw = raw + " " + B[x]["text"]
+            letter = letter or find_letter(raw)
         res["answer_raw"] = raw[:600]
+        if not letter and res["choices"]:
+            head = norm(raw[:250])
+            hits = [(len(norm(c)), i) for i, c in enumerate(res["choices"]) if len(norm(c)) > 3 and norm(c) in head]
+            if hits:
+                letter = chr(65 + max(hits)[1])
         if letter and res["choices"] and ord(letter) - 65 < len(res["choices"]):
             res["answer_letter"] = letter
             res["answer_text"] = res["choices"][ord(letter) - 65]
@@ -682,10 +745,16 @@ def case_history(a):
             start = i
             break
     if start is None:
-        return None
+        for i, b in enumerate(B):
+            if b["t"] == "p" and not b["admin"] and re.search(r"\b\d+[- ](year|month|day|week)s?[- ]old|\byear-old", b["text"]):
+                start = i - 1
+                break
+        if start is None:
+            return None
     sents = []
+    lvl = B[start].get("level", 0) if start >= 0 and B[start]["t"] == "h" else 99
     for b in B[start + 1:]:
-        if b["t"] == "h" and b.get("level", 0) <= B[start].get("level", 0):
+        if b["t"] == "h" and b.get("level", 0) <= lvl:
             break
         if b["t"] != "p":
             continue
@@ -699,14 +768,21 @@ def case_history(a):
 
 
 def dx_from_title(t):
-    s = re.split(r":\s*(an?\s+)?(rare |unusual |interesting )?(case|report|review|series|cytolog|diagnostic|"
-                 r"pitfall|challeng|potential|clinicopatholog|a\s)", t, maxsplit=1, flags=re.I)[0]
-    s = re.sub(r"^(fine[- ]needle aspiration( cytology| biopsy)?|FNA(C)?|cytomorpholog(y|ical features)|"
-               r"cytolog(y|ic|ical) (features|findings|diagnosis)|cytopatholog(y|ic|ical) (features|findings|diagnosis)|"
-               r"cytodiagnosis)\s+(of|in)\s+", "", s, flags=re.I)
-    s = re.sub(r"\s*[-–:]\s*(a )?case report.*$", "", s, flags=re.I)
+    s = t
+    if ":" in s:
+        head = s.split(":", 1)[0]
+        if len(head.split()) > 2:
+            s = head
+    s = re.split(r"\s+[\-\u2013\u2014]\s+(?=(a |an )?(report|case|cytolog|rare|unusual|diagnos|review|fna|fine))", s, maxsplit=1,
+                 flags=re.I)[0]
+    s = re.sub(r",?\s*(diagnosed|detected|identified) (on|by|in|using) .*$", "", s, flags=re.I)
     s = re.sub(r",?\s*(a|with a|and a) (case report|report of a case|review of the literature).*$", "", s, flags=re.I)
-    return s.strip(" .:") or t
+    s = re.sub(r"^((the )?(diagnosis|cytodiagnosis|cytology|cytomorphology|cytopathology|cytologic(al)? (features|findings|diagnosis)|"
+               r"cytopatholog(ic|ical) (features|findings|diagnosis)|cytomorpholog(ic|ical) (features|findings)|"
+               r"fine[- ]needle aspiration( cytology| biopsy)?( diagnosis| findings)?|FNAC?( diagnosis| findings)?|"
+               r"[a-z ]{0,30}fluid cytology|urine cytology|imprint cytology)\s+(of|in)\s+)", "", s, flags=re.I)
+    s = s.strip(" .:")
+    return (s[0].upper() + s[1:]) if s else t
 
 
 # ----------------------------------------------------------------------------- metadata helpers
@@ -792,6 +868,61 @@ def site_images(h):
     return out
 
 
+def derived_images(a):
+    """cytojournal.com figure URLs built from the JATS graphic names (Cytojournal-*/CJ-* era):
+    /content/105/<pub year>/<volume>/1/img/<graphic>.png.  Empty for BMC-era names."""
+    figs = [b for b in a["blocks"] if b["t"] == "fig"]
+    if not figs or not a.get("year") or not a.get("volume"):
+        return []
+    out = []
+    for f in figs:
+        g = f["graphic"] or ""
+        if not re.match(r"^(Cytojournal|CJ)-", g):
+            return []
+        base = re.sub(r"\.\w{3,4}$", "", g)
+        out.append("%s/content/105/%s/%s/1/img/%s.png" % (SITE, a["year"], a["volume"], base))
+    return out
+
+
+def article_images(a, h):
+    return site_images(h) if h else derived_images(a)
+
+
+def site_alts(h):
+    out = {}
+    for tag in re.findall(r"<img\b[^>]*>", h):
+        m = re.search(r'src="(/content/[^"]+/img/[^"]+)"', tag)
+        a = re.search(r'alt="([^"]*)"', tag)
+        if m:
+            out[SITE + m.group(1)] = a.group(1) if a else ""
+    return out
+
+
+def map_figures(figs, simgs, alts, tablelike=lambda u: False):
+    """{fig index: site image URL}.  Same count -> by order.  Otherwise (site pages of old
+    articles also show tables as images, shifting the g-numbers) match captions against
+    the img alt text, then give unmatched figures the remaining caption-less images in order."""
+    if len(figs) == len(simgs):
+        return {i: u for i, u in enumerate(simgs)}
+    out, used = {}, set()
+    for i, f in enumerate(figs):
+        c = norm(f["caption"])[:60]
+        if len(c) < 15:
+            continue
+        for u in simgs:
+            a = norm(htmlmod.unescape(alts.get(u, "")))[:60]
+            if u not in used and a and (a.startswith(c[:40]) or c.startswith(a[:40])):
+                out[i] = u
+                used.add(u)
+                break
+    rest = [u for u in simgs if u not in used and not alts.get(u)]
+    rest.sort(key=lambda u: tablelike(u))  # stable: table-shaped images (wide, short) last
+    for i in range(len(figs)):
+        if i not in out and rest:
+            out[i] = rest.pop(0)
+    return out
+
+
 def fig_num(name):
     m = re.search(r"-g(\d+)\.\w+$", name or "")
     if m:
@@ -852,29 +983,40 @@ def record_id(a):
 
 
 def fetch_images():
-    n = 0
+    jobs = []
     for k, (a, h) in sorted(all_articles().items()):
-        if not h:
-            continue
         rid = record_id(a)
-        for i, u in enumerate(site_images(h), 1):
+        for i, u in enumerate(article_images(a, h), 1):
             ext = os.path.splitext(urllib.parse.urlsplit(u).path)[1].lower() or ".png"
             p = os.path.join(IMG, "%s_%d%s" % (rid, i, ext))
-            if os.path.exists(p):
-                continue
-            st, body, ct = fetch(u)
-            if st == 200 and ct.startswith("image/"):
-                os.makedirs(IMG, exist_ok=True)
-                with open(p, "wb") as f:
-                    f.write(body)
-                n += 1
-            else:
-                print("  image fail", u, st, ct, file=sys.stderr)
+            if not os.path.exists(p):
+                jobs.append((u, p))
+    print("images to fetch: %d" % len(jobs), flush=True)
+    os.makedirs(IMG, exist_ok=True)
+
+    def one(job):
+        u, p = job
+        st, body, ct = fetch(u)
+        if st == 404:
+            print("  image 404", u, file=sys.stderr)
+            return False
+        if st == 200 and ct.startswith("image/"):
+            with open(p + ".part", "wb") as f:
+                f.write(body)
+            os.replace(p + ".part", p)
+            return True
+        print("  image fail", u, st, ct, file=sys.stderr)
+        return False
+
+    with ThreadPoolExecutor(WORKERS) as ex:
+        n = sum(1 for ok in ex.map(one, jobs) if ok)
     print("downloaded %d images" % n)
 
 
 def build():
     cur = json.load(open(CURATION)) if os.path.exists(CURATION) else {}
+    su = os.path.join(RAW, "site_urls.json")
+    site_urls = json.load(open(su)) if os.path.exists(su) else {}
     recs = []
     seen = set()
     for k, (a, h) in sorted(all_articles().items(), key=lambda kv: (kv[1][0].get("year") or "", kv[0])):
@@ -883,20 +1025,25 @@ def build():
         if rid in seen:
             rid = rid + "-" + (a["pmcid"] or k)
         seen.add(rid)
-        site_url = a.get("site_url")
+        site_url = a.get("site_url") or site_urls.get(k)
         if h and not site_url:
             m = re.search(r'citation_fulltext_html_url" content="([^"]+)', h)
             site_url = m.group(1) if m else None
         pmc_url = "https://pmc.ncbi.nlm.nih.gov/articles/%s/" % a["pmcid"] if a["pmcid"] else None
         figs = [b for b in a["blocks"] if b["t"] == "fig"]
-        simgs = site_images(h) if h else []
-        by_num = {fig_num(u): u for u in simgs}
+        simgs = article_images(a, h)
+        def _path(u):
+            ext = os.path.splitext(urllib.parse.urlsplit(u).path)[1].lower() or ".png"
+            return os.path.join(OUT, "images/%s_%d%s" % (rid, simgs.index(u) + 1, ext))
+
+        def _tablelike(u):
+            w, hh = image_size(_path(u)) if os.path.exists(_path(u)) else (None, None)
+            return bool(w and hh and w / hh > 2.2)
+
+        assign = map_figures(figs, simgs, site_alts(h) if h else {}, _tablelike)
         images = []
         for idx, f in enumerate(figs, 1):
-            n = fig_num(f["graphic"]) or idx
-            u = by_num.get(n) if len(by_num) == len(simgs) else None
-            if u is None and idx <= len(simgs):
-                u = simgs[idx - 1]
+            u = assign.get(idx - 1)
             cap = clean((f["label"] + " " + f["caption"]).strip())
             kind = fig_kind(cap)
             img = {"file": None, "original_url": u, "width": None, "height": None,
@@ -911,6 +1058,23 @@ def build():
                 if os.path.exists(os.path.join(OUT, rel)):
                     img["file"] = rel
                     img["width"], img["height"] = image_size(os.path.join(OUT, rel))
+            images.append(img)
+        used = {i["original_url"] for i in images}
+        alts = site_alts(h) if h else {}
+        for i_site, u in enumerate(simgs, 1):
+            if u in used:
+                continue
+            # figure shown on cytojournal.com but absent from the PMC XML
+            ext = os.path.splitext(urllib.parse.urlsplit(u).path)[1].lower() or ".png"
+            rel = "images/%s_%d%s" % (rid, i_site, ext)
+            cap = clean(htmlmod.unescape(alts.get(u, ""))) or "Image shown on the cytojournal.com article page without caption (probably a table rendered as an image)"
+            kind = fig_kind(cap)
+            img = {"file": None, "original_url": u, "width": None, "height": None,
+                   "caption": ("[histology] " + cap) if kind == "histology" else cap, "image_type": kind,
+                   "note": "on cytojournal.com page only (not in PMC XML); caption from image alt text"}
+            if os.path.exists(os.path.join(OUT, rel)):
+                img["file"] = rel
+                img["width"], img["height"] = image_size(os.path.join(OUT, rel))
             images.append(img)
         allcap = " ".join(i["caption"] for i in images)
         if quiz:
@@ -977,6 +1141,7 @@ def build():
             rec["answer_from_title"] = True
         else:
             rec["answer_letter"] = ans_letter
+            rec["answer_choice"] = ans_dx
             rec["answer_raw"] = ans_raw
             if not parse_ok:
                 rec["parse_warning"] = "answer not located automatically"
@@ -986,7 +1151,11 @@ def build():
                 if kk.startswith("_"):
                     continue
                 rec[kk] = vv
-            rec["curated"] = True
+            if "answer_letter" in c and "answer_choice" not in c and rec.get("choices"):
+                i = ord(c["answer_letter"]) - 65
+                if 0 <= i < len(rec["choices"]):
+                    rec["answer_choice"] = rec["choices"][i]
+            rec["curated"] = sorted(k2 for k2 in c if not k2.startswith("_"))
         if c and c.get("_exclude"):
             continue
         recs.append(rec)

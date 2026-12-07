@@ -116,6 +116,7 @@ def clean(t):
     if t is None:
         return None
     t = re.sub(r"(?s)<gallery.*?</gallery>", " ", t)
+    t = re.sub(r"\[\[Category:[^\]]*\]\]", "", t)
     t = re.sub(r"(?s)<ref[^>]*?/>|<ref.*?</ref>", "", t)
     t = t.replace("__NOGLOSSARY__", "")
     t = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", t)

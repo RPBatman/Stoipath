@@ -117,7 +117,7 @@ def clean(s):
     return s or None
 
 
-FIG_TITLE = re.compile(r"^(?:Fig(?:ure)?\.?)\s*[0-9][\w.\-]*\s*(?:\([a-z]\s*[-–,]\s*[a-z]\)|\([a-z]\))?\s*[.:\-–]?\s*", re.I)
+FIG_TITLE = re.compile(r"^(?:Fig(?:ure)?\.?)\s*[0-9][\w.\-]*\)?\s*(?:\([a-z]\s*[-–,]\s*[a-z]\)|\([a-z]\))?\s*[.:\-–]?\s*", re.I)
 LETTER = re.compile(r"^\(?([a-h])\)\s+")
 
 
@@ -152,26 +152,28 @@ SPECIMEN = {
 BETHESDA_RULES = [  # (regex on title/caption, category)
     (r"\bASC-?H\b|cannot exclude HSIL|cannot exclude high", "ASC-H"),
     (r"\bASC-?US\b|ASCUS|atypical squamous (epithelial )?cells? of (undetermined|uncertain) signi", "ASC-US"),
-    (r"\bHSIL\b|\bCIN ?[23]\b|\bCIN ?II|high[- ]grade (squamous|dyskaryosis)|(moderate|severe) dyskaryosis|carcinoma in situ|\bmoderate dysplasia|\bsevere dysplasia", "HSIL"),
+    (r"\bHSIL\b|\bCIN ?[23]\b|\bCIN ?II|high[- ]grade (squamous|dyskaryosis)|(moderate|severe) dyskaryosis|(?<!adeno)carcinoma in situ|\bmoderate dysplasia|\bsevere dysplasia", "HSIL"),
     (r"\bLSIL\b|\bCIN ?1\b|\bCIN ?I\b|low[- ]grade (squamous|dyskaryosis|SIL)|mild dyskaryosis|mild dysplasia|koilocyt", "LSIL"),
     (r"\badenocarcinoma in situ\b|\bAIS\b|\bCGIN\b", "AIS"),
     (r"atypical (endocervical|glandular|endometrial) cells|\bAGC\b|glandular neoplasia of uncertain", "AGC"),
     (r"squamous (cell )?carcinoma|keratini[sz]ing carcinoma", "Squamous cell carcinoma"),
-    (r"adenocarcinoma", "Adenocarcinoma"),
+    (r"adenocarcinoma|endometrial carcinoma", "Adenocarcinoma"),
     (r"unsatisfactory|inadequate", "Unsatisfactory"),
     (r"trichomona|candida|actinomyces|herpes|bacterial vaginosis|shift in (the )?flora|"
      r"clue cells|lactobacill|cytolysis|atroph|follicular cervicitis|repair|regenerat|reactive|"
      r"radiation|IUD|squamous metaplasia|metaplastic cells|superficial (squamous )?cells|"
-     r"intermediate (squamous )?cells|parabasal|endocervical cells|endometrial cells|"
+     r"intermediate (squamous )?cells|parabasal|endocervical cells|"
      r"histiocytes|tubal metaplasia|hyperkeratosis|parakeratosis|"
      r"\bnormal\b|benign|negative for", "NILM"),
 ]
-ABNORMAL = re.compile(r"dyskaryo|dysplasia|\bSIL\b|HSIL|LSIL|CIN|carcinoma|malignan|atypi|ASC|AGC|AIS|neoplas|borderline|suspicious", re.I)
+ABNORMAL = re.compile(r"endometrial cells|dyskaryo|dysplasia|\bSIL\b|HSIL|LSIL|CIN|carcinoma|malignan|atypi|ASC|AGC|AIS|neoplas|borderline|suspicious", re.I)
 
 
 def bethesda(text):
     """Map site's (often UK/WHO) terms to a Bethesda cervical category if unambiguous."""
     if not text:
+        return None
+    if re.search(r"mimic|pitfall|differential|versus|\bvs\.?\b|resembl|confus|misdiagnos|at risk", text, re.I):
         return None
     hits = []
     for rx, cat in BETHESDA_RULES:
@@ -201,9 +203,38 @@ NONCYTO = re.compile(
     r"\bcurve\b|logo|ThinPrep processor|SurePath processor|imager|vial|"
     r"(the )?microscope\b|equipment|needle (and|&) syringe|syringe holder|"
     r"cameco|ultrasound|\bCT\b scan|radiograph|x-ray|\bMRI?\b|endoscop|EBUS scope|"
-    r"macroscop|gross (specimen|appearance)", re.I)
-HISTO = re.compile(r"histolog|histological section|tissue section|\bsection of\b|"
-                   r"\bbiopsy\b|resection|excised|\(H&E\)\s*$|H&E section", re.I)
+    r"macroscop|gross (specimen|appearance)|processor|processing system|scanning system|"
+    r"image analysis system|\bhttps?://|accessed from|WebPathology|\bdata taken|reporting rates|"
+    r"\bresults of\b|\btrend\b|recommendations for|\bFIGO\b|TNM|vaccination|genome|"
+    r"key proteins|(?:Figures?|Fig\.?) \d+[\w,. ]*(?:from|in) [A-Z]|reproduced from (?!the BSCC)|"
+    r"(?:taken|adapted) from|Wilson & Jungner|model of the human papillomavirus", re.I)
+GENERIC_HEAD = re.compile(
+    r"^(introduction|images?|figures?|image library|pitfalls|diagnostic pitfalls|cytolog(y|ic|ical) "
+    r"(diagnostic )?features|cytologic diagnostic features|cytological features|key features|"
+    r"immunocytochemistry|differential diagnosis|reporting terminology|presentation|nucleus|nuclei|"
+    r"cytoplasm|background|main points|clinical features|references|.*image library)$|^\d+[a-z]?\. ", re.I)
+# always skipped (literature reproductions, web pictures, devices, charts)
+HARD_SKIP = re.compile(
+    r"\bhttps?://|(?:Figures?|Fig\.?) [\d.]+[\w,. ]*? (?:from|in) (?!the BSCC)[A-Z]|\(Ref|"
+    r"smear taking devices|Preparation of a cervical smear|Screening a conventional|"
+    r"examining a cervical smear|workflow|correlation between|reporting rates|processor|"
+    r"image analysis system|scanning system|Taking the sample|Fixing a conventional|"
+    r"Using a spatula|Devices for collecting|Modified from", re.I)
+# chapters / legacy pages that are mostly anatomy, histology, epidemiology, methods:
+# keep a figure there only if its own text says it is cytology
+STRICT_PAGE = re.compile(
+    r"/course/(the-uterus-and-cervix|anatomy-2|endocervical-canal|ectocervix|the-vagina|"
+    r"the-female-genital-tract|histological-|clinical-presentation|epidemiology|introduction-to-hpv|"
+    r"cervical-cancer-as-a-multi-stage|collection-of-specimens|guidelines-on-laboratory|"
+    r"definition-of-quality|estimation-of|recommendations-for-management|clinical-trials|the-pap-test|"
+    r"squamocolumnar-junction|biological-relationship|"
+    r"cervical-cytology-2/(1|2|3|4|5|6|7|8|11|12)-|automation-and-liquid-based-cytology/(?!liquid-based-cytology)|"
+    r"cerebrospinal-fluid|rapid-on-site)", re.I)
+CYTO_WORD = re.compile(r"cytolog|smear|\bLBC\b|\bPap\b|aspirat|\bFNA\b|cell block|cytospin|"
+                       r"preparation|sputum|\bMGG\b|staining\.", re.I)
+HISTO = re.compile(r"LLETZ|cone biopsy|\bp16|^\W*(?:[a-h]\)\s*)?(?:histolog|tissue section|section (?:of|through|showing)|biopsy|"
+                   r"cone biopsy|resection|excised|hysterectomy)|\(histology\)|histological section|"
+                   r"H&E section|histology (?:of|showing|section)", re.I)
 SKIP_FILE = re.compile(r"Pagina|table|logo|Minimum-sample|Screenshot", re.I)
 
 
@@ -256,7 +287,8 @@ def save_image(cands, base, no_images=False, cache={}):
             try:
                 with Image.open(fp) as im:
                     w, h = im.size
-                meta = json.load(open(fp + ".json")) if os.path.exists(fp + ".json") else {}
+                sc = os.path.join(CACHE_DIR, "sidecars", base + ext + ".json")
+                meta = json.load(open(sc)) if os.path.exists(sc) else {}
                 res = {"file": "images/" + base + ext, "original_url": meta.get("url", cands[0]),
                        "width": w, "height": h}
                 cache[key] = res
@@ -264,7 +296,7 @@ def save_image(cands, base, no_images=False, cache={}):
             except Exception:
                 os.remove(fp)
     if no_images:
-        return None
+        return {"file": None, "original_url": cands[0], "width": None, "height": None}
     for u in cands:
         st, data = fetch(u, binary=True, tries=6)
         if st != 200 or not data:
@@ -281,7 +313,8 @@ def save_image(cands, base, no_images=False, cache={}):
         fp = os.path.join(IMG_DIR, base + ext)
         with open(fp, "wb") as f:
             f.write(data)
-        with open(fp + ".json", "w") as f:
+        os.makedirs(os.path.join(CACHE_DIR, "sidecars"), exist_ok=True)
+        with open(os.path.join(CACHE_DIR, "sidecars", base + ext + ".json"), "w") as f:
             json.dump({"url": u}, f)
         res = {"file": "images/" + base + ext, "original_url": u, "width": w, "height": h}
         cache[key] = res
@@ -340,10 +373,10 @@ def blocks_of(content):
             out.append(("img", imgs, None))
             if t:
                 out.append(("p", t))
-        elif m.group(3):
+        elif m.group(2):
             t = clean(g)
             if t:
-                out.append(("h", int(m.group(3)), t))
+                out.append(("h", int(m.group(2)), t))
         elif g.startswith("<ul") or g.startswith("<ol"):
             items = [clean(x) for x in re.findall(r"(?s)<li\b[^>]*>(.*?)</li>", g)]
             items = [x for x in items if x]
@@ -363,6 +396,7 @@ def groups_of(blocks):
     ctx = []          # text since last heading
     cur = None        # open titled group
     run = None        # open run of uncaptioned images
+    used = set()      # legend paragraphs already attached to a run
 
     def head_path():
         return [heads[k] for k in sorted(heads)]
@@ -373,7 +407,8 @@ def groups_of(blocks):
             if next_text and len(next_text) <= 900 and not FIG_TITLE.match(next_text):
                 run["legend"] = next_text
                 run["legend_pos"] = "after"
-            elif run.get("prev_p") and len(run["prev_p"]) <= 900:
+                used.add(next_text)
+            elif run.get("prev_p") and len(run["prev_p"]) <= 900 and run["prev_p"] not in used:
                 run["legend"] = run["prev_p"]
                 run["legend_pos"] = "before"
             groups.append(run)
@@ -399,6 +434,8 @@ def groups_of(blocks):
             ctx = []
         elif kind in ("p", "list"):
             text = b[1]
+            if not text:
+                continue
             if kind == "p" and FIG_TITLE.match(text):
                 close_run()
                 cur = {"title": text, "images": [], "captions": [], "heads": head_path(),
@@ -416,17 +453,13 @@ def groups_of(blocks):
                 ctx.append(text)
         elif kind == "img":
             srcs, cap = b[1], b[2]
-            if cur is not None and (not cap or LETTER.match(cap) or not FIG_TITLE.match(cap)) \
-                    and (not cap or LETTER.match(cap) or not cur["images"] or cur["captions"] or True):
-                if cap and FIG_TITLE.match(cap):
-                    pass
-                else:
-                    for s in srcs:
-                        cur["images"].append((s, cap if len(srcs) == 1 else None))
-                    if cap and len(srcs) == 1 is False:
-                        cur["captions"].append(cap)
-                    prev = b
-                    continue
+            if cur is not None and not (cap and FIG_TITLE.match(cap) and cur["images"]):
+                for s_ in srcs:
+                    cur["images"].append((s_, cap if len(srcs) == 1 else None))
+                if cap and len(srcs) > 1:
+                    cur["captions"].append(cap)
+                prev = b
+                continue
             cur = None
             if cap:
                 close_run()
@@ -538,6 +571,8 @@ def build_wp(no_images):
             stats["groups"] += 1
             imgs = []
             for src, cap in g["images"]:
+                if cap and re.fullmatch(r"\(?[a-h]?\)?\s*caption here\.?", cap, re.I):
+                    cap = None
                 fname = urllib.parse.urlsplit(html.unescape(src)).path.rsplit("/", 1)[-1]
                 if not fname or SKIP_FILE.search(fname) or src.startswith("file:"):
                     stats["skipped_noncyto"] += 1
@@ -558,7 +593,9 @@ def build_wp(no_images):
             if NONCYTO.search(alltext) and re.search(r"\bdiagram|\btable\b|\bgraph\b|\bchart\b|source:|wikipedia|logo|title page|Ross and Wilson|electron ?micrograph", alltext, re.I):
                 stats["skipped_noncyto"] += len(imgs)
                 continue
-            img_histo = [bool(cap and HISTO.search(cap) and not re.search(r"cytolog|smear|aspirat|\bFNA\b|LBC|cell block", cap, re.I)) for _, cap, _ in imgs]
+            img_histo = [bool(cap and (HISTO.search(cap) or (re.search(r"histolog", cap, re.I)
+                              and not re.search(r"cytolog|smear|aspirat|\bFNA\b|\bLBC\b", cap, re.I))))
+                         for _, cap, _ in imgs]
             group_histo = bool(HISTO.search(" ".join(x for x in [title, legend] + g["captions"] if x) or "")) and \
                 not re.search(r"cytolog|smear|aspirat|\bFNA\b|LBC|cell block|cytospin|sputum|brush|urine|effusion", alltext, re.I)
             if all(img_histo) or group_histo:
@@ -571,6 +608,16 @@ def build_wp(no_images):
                         " ".join(g["heads"] + [page_title]), re.I):
                     stats["skipped_noncyto"] += len(imgs)
                     continue
+            if HARD_SKIP.search(alltext) and "BSCC" not in alltext:
+                stats["skipped_noncyto"] += len(imgs)
+                continue
+            if STRICT_PAGE.search(link) and not CYTO_WORD.search(alltext):
+                stats["skipped_noncyto"] += len(imgs)
+                continue
+            lead = " ".join(x for x in [title, legend] if x) or (caps[0] if caps else "")
+            if lead and HISTO.search(lead) and not CYTO_WORD.search(lead):
+                stats["skipped_histo"] += len(imgs)
+                continue
             k += 1
             rid = "euroc-%d-%02d" % (c["id"], k)
             out_imgs = []
@@ -602,6 +649,8 @@ def build_wp(no_images):
             if title:
                 label = LETTER.sub("", strip_fig_label(title))
                 label = re.split(r"\s\([a-h]\)\s", label)[0].strip(" .")
+                if FIG_TITLE.match(label) or len(label) < 3:
+                    label = short_label(caps[0]) if caps else None
             elif len({c2 for _, c2, _ in imgs if c2}) == 1 and caps:
                 label = short_label(caps[0])
             elif legend:
@@ -614,14 +663,23 @@ def build_wp(no_images):
             else:
                 answer_note = None
             answer_diag = label
-            if label and len(label) < 25 and section and label.lower() not in section.lower() and organ != "Gynecologic":
-                answer_diag = "%s: %s" % (section, label)
-            elif label and len(label) < 25 and label.lower() not in (page_title or "").lower():
-                answer_diag = "%s: %s" % (page_title, label)
+            if title:
+                quals = []
+            elif organ == "Gynecologic":
+                quals = [x for x in [page_title] if x and not GENERIC_HEAD.search(x)]
+            else:
+                quals = [x for x in [section, page_title] if x and not GENERIC_HEAD.search(x)]
+            qual = quals[0].rstrip(" :") if quals else None
+            if qual and label and not answer_note and qual.lower() not in label.lower() \
+                    and label.lower() not in qual.lower():
+                answer_diag = "%s \u2014 %s" % (qual, label)
             cat = None
             rep = "none"
             if organ == "Gynecologic":
-                cat = bethesda(" ".join(x for x in [title] + caps[:1] if x) if (title or caps) else answer_diag)
+                cat = bethesda(label) if label else None
+                if not cat and not (label and ABNORMAL.search(label)) and not (label and re.search(
+                        r"mimic|pitfall|versus|\bvs\b|differential", label, re.I)):
+                    cat = bethesda(answer_diag)
                 if not cat and not (title or caps):
                     cat = None
                 if cat:
@@ -708,7 +766,9 @@ def static_pages():
     return pages
 
 
-def build_static(seen_files, no_images, start_n):
+def build_static(seen_files, no_images, start_n, wp_records=()):
+    seen_lower = {k.lower() for k in seen_files}
+    wp_caps = {(i.get("caption") or "").lower() for r in wp_records for i in r["images"]}
     pages = static_pages()
     print("static pages:", len(pages), file=sys.stderr)
     recs = []
@@ -722,22 +782,34 @@ def build_static(seen_files, no_images, start_n):
         if not imgs:
             continue
         fname = imgs[0].rsplit("/", 1)[-1]
-        if fname in seen_files:
+        if fname.lower() in seen_lower:
             continue
-        text = clean(re.sub(r"<img[^>]*>", " ", body)) or ""
-        text = re.sub(r"^.*?Eurocytology\s*", "", text)
-        module = None
-        m = re.match(r"^(Cervical Cytology|[A-Z][\w ,&-]{2,40}?)\s+", text)
-        text = re.sub(r"\s*Return\s*$", "", text).strip()
-        if NONCYTO.search(text) or (HISTO.search(text) and not re.search(r"smear|cytolog|aspirat", text, re.I)):
+        mod = re.search(r'(?s)class="style52"[^>]*>(.*?)</', body)
+        module = clean(mod.group(1)) if mod else None
+        after = body[body.lower().find(imgs[0].lower()):]
+        after = after[after.find(">") + 1:]
+        after = re.split(r"(?i)>\s*Return\s*<", after)[0]
+        after = re.sub(r"<[^>]*$", "", after)
+        text = clean(after) or ""
+        # histology / anatomy illustrations of the legacy package (checked visually)
+        if re.search(r"cervical/mod7img1|mod3contEimg", u) or re.search(
+                r"^(Main salivary glands|Structure of)", text):
             continue
-        n += 1
-        rid = "euroc-s%04d" % n
+        if not text or text.lower() in wp_caps:
+            continue
+        if HARD_SKIP.search(text) or NONCYTO.search(text) or (
+                (HISTO.search(text) or re.search(r"histolog", text, re.I)) and not CYTO_WORD.search(text)):
+            continue
+        if module and re.search(r"anatomy|histology of the cervix|epidemiology", module, re.I) \
+                and not CYTO_WORD.search(text):
+            continue
+        rid = "euroc-s-" + re.sub(r"[^A-Za-z0-9]+", "-", urllib.parse.unquote(
+            u[len(STATIC + "ENG/"):]).rsplit(".", 1)[0]).strip("-").lower()
         src = urllib.parse.urljoin(u, imgs[0])
         res = save_image([src], rid + "_1", no_images)
         if not res:
             continue
-        seen_files[fname] = rid
+        seen_lower.add(fname.lower())
         organ = "Gynecologic" if "/cervical/" in u else (
             "Lung" if "/respiratory/" in u else "Thyroid" if "/Thyroid/" in u else
             "Head and neck" if "head%20and%20neck" in u else "Lymph node" if "/lymphnode/" in u else
@@ -747,7 +819,7 @@ def build_static(seen_files, no_images, start_n):
         cap = text
         cat = bethesda(cap) if organ == "Gynecologic" else None
         rec = {
-            "id": rid, "source": "eurocytology", "source_url": u, "title": None,
+            "id": rid, "source": "eurocytology", "source_url": u, "title": module,
             "organ_system": organ, "reporting_system": "Bethesda (cervical)" if cat else "none",
             "specimen": SPECIMEN.get(organ), "preparation": stain_prep(cap)[1], "stain": stain_prep(cap)[0],
             "clinical_history": None, "question": None, "answer_category": cat,
@@ -778,7 +850,7 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     recs, seen = build_wp(args.no_images)
     if args.static:
-        recs += build_static(seen, args.no_images, 0)
+        recs += build_static(seen, args.no_images, 0, recs)
     with open(os.path.join(OUT_DIR, "cases.jsonl"), "w", encoding="utf-8") as f:
         for r in recs:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")

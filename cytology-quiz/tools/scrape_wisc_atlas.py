@@ -84,7 +84,7 @@ PREP = {
     "SurePath: Washing": ("SurePath", "Bladder washing"),
     "CytoSpin: Washing": ("cytospin", "Bladder washing"),
     "ThinPrep": ("ThinPrep", None), "Surepath": ("SurePath", None), "SurePath": ("SurePath", None),
-    "Cell Block": ("cell block", None), "Direct Smear": ("direct smear", None),
+    "Cell Block": ("cell block", None), "Cell Block, H&E": ("cell block", None), "Direct Smear": ("direct smear", None),
     "Liquid Based Preparation (LBP)": ("liquid-based preparation (type not stated)", None),
     "Histology": ("histology section", None),
 }
@@ -158,6 +158,11 @@ def clean(s):
     s = re.sub(r"(?i)<br\s*/?>", " ", s)
     s = re.sub(r"<[^>]+>", " ", s)
     s = html.unescape(s).replace("\xa0", " ")
+    if re.search("[\u00c2\u00c3\u00e2][\u0080-\u00bf\u20ac\u201a-\u203a\u2122\u0152\u0153\u0160\u0161\u017d\u017e\u0178]", s):
+        try:  # UTF-8 text that the site stored as cp1252 ("â€“" -> "–")
+            s = s.encode("cp1252").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            pass
     s = re.sub(r"\s+", " ", s).strip()
     return s or None
 
@@ -210,6 +215,9 @@ class Atlas:
 
     def abs_url(self, href):
         p = urllib.parse.unquote(href.replace("\\", "/"))
+        # some Paris hrefs lack the folder separator ("AtlasImagesFigure 7.2u4dn_.jpg" -> 404); the file is
+        # served at "AtlasImages/Figure 7.2u4dn_.jpg"
+        p = re.sub(r"(?i)^(atlasimages|selftestimages|pirstimages|mirstimages)(?=[^/])", r"\1/", p)
         return urllib.parse.urljoin(self.base, urllib.parse.quote(p, safe="/:"))
 
     def check(self):
@@ -246,7 +254,9 @@ class Atlas:
 
     @staticmethod
     def is_item(page):
-        return "AtlasInterpretation_divInterpretation" in page or "AtlasInterpretation_hlkLargeImage" in page
+        # Unknown ids return an empty template (hlkLargeImage without href, no ViewDivs)
+        return ("AtlasInterpretation_divInterpretation" in page
+                or re.search(r'AtlasInterpretation_hlkLargeImage"[^>]*href="[^"]+"', page) is not None)
 
     def get_item(self, i):
         p = self.item_path(i)
@@ -259,7 +269,10 @@ class Atlas:
 
     def probe(self, known):
         pp = os.path.join(self.raw, "probe.json")
-        res = json.load(open(pp, encoding="utf-8")) if os.path.exists(pp) else {}
+        res = {}  # always re-evaluated from the cached pages (cheap), so detection fixes apply retroactively
+        for f in os.listdir(os.path.join(self.raw, "items")):
+            if f.endswith(".html"):
+                res[str(int(f[:-5]))] = self.is_item(rtext(os.path.join(self.raw, "items", f)))
         lo, hi = min(known), max(known)
         for i in [i for i in range(lo, hi) if i not in known]:
             if str(i) not in res:
@@ -272,6 +285,7 @@ class Atlas:
                 wjson(pp, res)
             misses = 0 if res[str(i)] else misses + 1
             i += 1
+        wjson(pp, res)
         return res
 
     def download(self, url, dest_noext):
@@ -394,7 +408,8 @@ class Atlas:
 
 
 # ----------------------------------------------------------------------------- answer mapping
-FIG_RE = r"^\s*(fig(ure)?\.?\s*)?\d+(\.\d+)*\s*[a-z]?(\s*[-,]\s*[a-z](\.\d)?)*\b\.?\s*(\"alternate\")?\s*"
+FIG_RE = (r"^\s*(?:fig(?:ure)?\.?\s*)?\d+(?:\.\d+)*(?:\.?[a-z](?:\s*-\s*[a-z])?)?(?:\.\d+)?"
+          r"(?:\s+[a-z](?:\s*-\s*[a-z])?(?=\s))?\b\.?\s*")
 
 
 def strip_fig(s):
@@ -404,7 +419,7 @@ def strip_fig(s):
 PARIS_NEG = (r"superficial|intermediate|umbrella|reactive|endometrial|benign|glandular|renal tubular|rtec|"
              r"polyoma|granulomatous|seminal|enteric cells|melamed|calcific|squamous metaplasia|schistosoma|"
              r"urothelial cells in sheets|sheets of benign")
-PARIS_OTHER = (r"squamous cell carcinoma|squamous cel|adenocarcinoma|signet|small cell|sarcoma|lymphoma|melanoma|"
+PARIS_OTHER = (r"squamous cell? +carcinoma|adenocarcinoma|signet|small cell|sarcoma|lymphoma|melanoma|"
                r"metastatic|carcinoma of (the )?breast")
 
 
@@ -412,27 +427,23 @@ def cat_paris(name, chapter, prep):
     t = (strip_fig(name) or "").lower()
     if prep == "Histology":
         return None
-    if re.search(r"need higher magnification|r/o |rule out", t):
-        return None
-    if re.search(r"\bshguc\b|suspicious for high[- ]grade", t):
+    if re.search(r"\bnhguc\b|negative for high[- ]grade", t):
+        return None if re.search(r"\blgun\b|low[- ]grade urothelial neoplas", t) else "NHGUC"
+    if re.search(r"\bshguc\b|suspi\w* for high[- ]grade", t):
         return "SHGUC"
     if re.search(r"\bhguc\b|high[- ]grade urothelial carcinoma", t):
         return "HGUC"
     if re.search(r"\bauc\b|atypical urothelial", t):
         return "AUC"
     if re.search(r"\blgun\b|low[- ]grade urothelial neoplas", t):
-        return None if re.search(r"nhguc", t) else "LGUN"
-    if re.search(r"\bnhguc\b|negative for high[- ]grade", t):
-        return "NHGUC"
+        return "LGUN"
     if re.search(r"unsatisfactory|non-?diagnostic", t):
         return "Non-diagnostic/unsatisfactory"
     if re.search(PARIS_OTHER, t):
         return "Other malignancies (primary and secondary)"
-    if re.search(r"atypical", t):
+    if re.search(r"atypical|need higher magnification|r/o |rule out", t):
         return None
-    if chapter == "3" and re.search(PARIS_NEG, t):
-        return "NHGUC"
-    if chapter == "8" and re.search(r"schistosoma", t):
+    if re.search(PARIS_NEG, t):
         return "NHGUC"
     return None
 
@@ -472,13 +483,6 @@ def selftest_category(cfg, interp, options):
         return None
     t = interp.lower()
     if cfg["system"] == "Paris":
-        for full, short in (("Negative for High Grade Urothelial Carcinoma", "NHGUC"),
-                            ("Suspicious for High Grade Urothelial Carcinoma", "SHGUC"),
-                            ("Low Grade Urothelial Neoplasm", "LGUN"), ("Atypical Urothelial Cells", "AUC"),
-                            ("High Grade Urothelial Carcinoma", "HGUC"),
-                            ("Other Primary or Metastatic Malignancy", "Other malignancies (primary and secondary)")):
-            if full.lower() in t or re.search(r"\b%s\b" % short.lower(), t):
-                return short
         return cat_paris(interp, "", None)
     if cfg["system"] == "Milan":
         c = cat_milan(interp, "", None)
@@ -502,6 +506,10 @@ def stain_hint(*texts):
             if re.search(pat, tl) and st not in found:
                 found.append(st)
     return found[0] if len(found) == 1 else None
+
+
+# history text that describes the findings / ancillary results rather than the clinical setting
+HIST_LEAK_RE = r"\bpositiv\w*\b|without an epithelial component|\bimmuno(stain|histo|cyto)|\bstain(s|ed|ing)?\b"
 
 
 def leaks(text, answer_bits):
@@ -611,8 +619,8 @@ def build(A):
         hist_ok = hist
         bits = [cat or "", diag or ""] + re.findall(r"[A-Za-z][A-Za-z-]{4,}", diag or "")
         bits = [b for b in bits if b.lower() not in ("cells", "with", "carcinoma", "malignant", "neoplasm",
-                                                     "benign", "features", "grade", "metastatic")]
-        if hist and leaks(hist, bits):
+                                                     "benign", "features", "grade", "metastatic", "urothelial")]
+        if hist and (leaks(hist, bits) or re.search(HIST_LEAK_RE, hist, re.I)):
             hist_ok = None
         disc = []
         if criteria:
@@ -622,14 +630,14 @@ def build(A):
         if follow:
             disc.append("Follow-up: " + follow)
         if hist and not hist_ok:
-            disc.append("Clinical history: " + hist)
+            disc.append("Clinical history (withheld before answering: reveals the answer): " + hist)
         for lab, txt in other_divs.items():
             disc.append(f"{lab}: {txt}")
         caption = title if (interp is None or interp == title) else interp
-        stain = None if histo else stain_hint(title, href)
+        kws = [k.strip(" .") for k in (x.get("Keywords") or "").split(",") if k.strip(" .")]
+        stain = None if histo else (stain_hint(title, href, prep_raw) or stain_hint(" ; ".join(kws)))
         if stain is None and not histo and cfg["system"] == "Paris" and prep in ("ThinPrep", "SurePath", "cytospin"):
             stain = "Papanicolaou"
-        kws = [k.strip(" .") for k in (x.get("Keywords") or "").split(",") if k.strip(" .")]
         rec = {
             "id": f"{P}-{sid:05d}",
             "source": cfg["key"],
@@ -660,6 +668,7 @@ def build(A):
                 "magnification": mag,
                 "preparation_as_listed": prep_raw,
                 "thumbnail_url": A.abs_url(small.group(1)) if small else None,
+                "image_href_on_site": href,
                 "stats_histogram": stats,
                 "converted_from_tiff": bool(url) and ext_of(url) in (".tif", ".tiff"),
             },
@@ -671,6 +680,7 @@ def build(A):
     # ---- self test
     st_dir = os.path.join(A.raw, "selftest")
     st_records = []
+    prev_hist = None
     for qf in A.selftest_files():
         n = int(qf[1:3])
         q = rtext(os.path.join(st_dir, qf))
@@ -710,10 +720,26 @@ def build(A):
         crit = nonempty((ad.get("CytoCriteria") or (None, None))[1])
         follow = nonempty((ad.get("FollowUp") or (None, None))[1])
         hist = nonempty((qd.get("ClinicHistory") or (None, None))[1])
+        hist_shown = hist
+        # The self-test control keeps the previous image's history when an image has none (ASP.NET state):
+        # a history identical to the previous image's is treated as stale and replaced by the history of the
+        # matching atlas figure (if any).
+        if hist and hist == prev_hist:
+            rel = next((r for r in records if related and r["id"] == related[0]), None)
+            hist = rel["clinical_history"] if rel else None
+        prev_hist = hist_shown
         prep_raw = nonempty((qd.get("TypeOfPrep") or (None, None))[1])
         prep, specimen = PREP.get(prep_raw, (prep_raw, None)) if prep_raw else (None, None)
+        prep_note = None
+        if prep_raw == "Histology" and related:
+            rel = next((r for r in records if r["id"] == related[0]), None)
+            if rel and rel["preparation"] != "histology section":
+                prep = rel["preparation"]
+                prep_note = (f"site lists the preparation as 'Histology', but the image is the same as atlas "
+                             f"figure {rel['extra'].get('figure_label')} ({rel['extra'].get('preparation_as_listed')})")
         other = {lab: nonempty(txt) for k, (lab, txt) in ad.items()
-                 if k not in ("Interpretation", "Notes", "CytoCriteria", "FollowUp", "ClinicHistory", "TypeOfPrep")
+                 if k not in ("Interpretation", "Notes", "CytoCriteria", "FollowUp", "ClinicHistory", "TypeOfPrep",
+                              "Magnification")
                  and nonempty(txt)}
         disc = []
         if crit:
@@ -749,6 +775,10 @@ def build(A):
             "choices": options,
             "extra": {
                 "self_test_number": n,
+                "preparation_as_listed": prep_raw,
+                "preparation_note": prep_note,
+                "clinical_history_as_shown": hist_shown if hist_shown != hist else None,
+                "magnification": nonempty((ad.get("Magnification") or qd.get("Magnification") or (None, None))[1]),
                 "answer_options": options,
                 "participant_interpretations": stats,
                 "participant_total": int(tot.group(1).replace(",", "")) if tot else None,

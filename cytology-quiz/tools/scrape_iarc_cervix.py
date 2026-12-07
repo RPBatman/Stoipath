@@ -41,7 +41,7 @@ MIN_INTERVAL = 0.4  # <= 3 req/s
 CERVIX_DIR = os.path.join(HERE, "data", "iarc_cervix")
 BREAST_DIR = os.path.join(HERE, "data", "iarc_breast")
 
-LICENSE = ("© International Agency for Research on Cancer (IARC/WHO), 2003-2004. All rights reserved "
+LICENSE = ("© International Agency for Research on Cancer (IARC/WHO). Cervix atlas copyright page: '© IARC 2003 ... All rights reserved' "
            "(Protocol 2 of the Universal Copyright Convention); IARC 'welcomes requests for permission "
            "to reproduce or translate its publications' (atlascopyright.php). Site footer links IARC "
            "Terms of use (publications.iarc.fr/Terms-Of-Use, not reachable from here). "
@@ -49,7 +49,7 @@ LICENSE = ("© International Agency for Research on Cancer (IARC/WHO), 2003-2004
 CERVIX_CREDIT = ("Image from IARC, Histopathology and Cytopathology of the Uterine Cervix - Digital Atlas "
                  "(IARC CancerBase No. 8), eds. Frappart L, Fontanière B, Lucas E, Sankaranarayanan R; "
                  "International Agency for Research on Cancer / WHO (screening.iarc.fr)")
-BREAST_CREDIT = ("Image from IARC, Atlas of Breast Cancer Early Detection (IARC CancerBase No. 17), "
+BREAST_CREDIT = ("Image from IARC, Atlas of Breast Cancer Early Detection, "
                  "International Agency for Research on Cancer / WHO (screening.iarc.fr)")
 
 _last = [0.0]
@@ -363,7 +363,7 @@ def scrape_cervix():
 
 # --------------------------------------------------------------------------- breast
 
-CYTO_RE = re.compile(r"\b(smear|Pap;|PAP x|Giemsa|MGG|FNAC|aspirat\w*|cytolog\w*)\b", re.I)
+CYTO_RE = re.compile(r"\b(?:smears?|Giemsa|MGG|FNAC|aspirat\w*|cytolog\w*|cytospin)\b|\bPap\s*[;,)x×]|\bPAP x", re.I)
 HISTO_B_RE = re.compile(r"\b(H&E|Section|Cut section|Gross|core needle biopsy|histolog\w*|MRM slices)\b", re.I)
 
 
@@ -412,7 +412,9 @@ def scrape_breast():
             if not size:
                 failures.append((prefix_id, src))
                 continue
-            if HISTO_B_RE.search(cap or "") and not CYTO_RE.search(cap or ""):
+            if re.search(r"\b(Gross|Cut section|MRM slices|Macroscop)", cap or "", re.I) and not CYTO_RE.search(cap or ""):
+                cap = "gross (histology correlation): " + cap
+            elif HISTO_B_RE.search(cap or "") and not CYTO_RE.search(cap or ""):
                 cap = "histology: " + cap
             images.append({"file": f"images/{fname}", "original_url": src,
                            "width": size[0], "height": size[1], "caption": cap})
@@ -472,7 +474,7 @@ def scrape_breast():
         if not page:
             continue
         items = fancy_items(page)
-        cyto = [(c, h) for c, h in items if CYTO_RE.search(c or "") and not re.search(r"\b(H&E)\b", c or "")]
+        cyto = [(c, h) for c, h in items if CYTO_RE.search(c or "") and not re.search(r"H&E|mammogra|ultrasound|\bMRI\b|\bCBE\b", c or "", re.I)]
         if not cyto:
             continue
         histo = [(c, h) for c, h in items if (c, h) not in cyto and HISTO_B_RE.search(c or "")]
@@ -529,6 +531,11 @@ def scrape_breast():
 
 def write(dirpath, records):
     os.makedirs(dirpath, exist_ok=True)
+    keep = {os.path.basename(i["file"]) for r in records for i in r["images"]}
+    imgdir = os.path.join(dirpath, "images")
+    for f in os.listdir(imgdir):
+        if f not in keep:
+            os.remove(os.path.join(imgdir, f))  # orphans from earlier runs
     with open(os.path.join(dirpath, "cases.jsonl"), "w", encoding="utf-8") as f:
         for r in records:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")

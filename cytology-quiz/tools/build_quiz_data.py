@@ -30,7 +30,7 @@ CANON = {
         (r"\bais\b|adenocarcinoma in situ", "Adenocarcinoma in situ (AIS)"),
         (r"\bagc\b|atypical (endo)?(cervical|metrial)? ?glandular|atypical glandular", "Atypical glandular cells (AGC)"),
         (r"adenocarcinoma", "Adenocarcinoma"),
-        (r"endometrial cells", "NILM: endometrial cells (≥45 y)"),
+        (r"endometrial cells", "NILM: endometrial cells (age threshold)"),
         (r"other malignan|sarcoma|lymphoma|melanoma|metasta", "Other malignant neoplasm"),
         (r"nilm|negative|benign|reactive|organism|candida|trichomon|herpes|actinomyc|atroph|bacterial|repair|radiation|iud|hyperkeratosis|parakeratosis|metaplasia|normal", "NILM"),
     ],
@@ -47,9 +47,27 @@ CANON = {
         (r"\bii\b|non-?neoplastic", "II. Non-neoplastic"),
         (r"\biii\b|\baus\b|atypia", "III. AUS"),
         (r"ivb|sump|uncertain malignant", "IVB. SUMP"),
-        (r"iva|benign neoplasm", "IVA. Benign neoplasm"),
+        (r"iva|benign neoplasm|neoplasm:? ?benign", "IVA. Benign neoplasm"),
         (r"\bv\b|suspicious", "V. Suspicious for malignancy"),
         (r"\bvi\b|malignant", "VI. Malignant"),
+    ],
+    "International System (serous fluid)": [
+        (r"non-?diagnostic|\bnd\b", "Nondiagnostic (ND)"),
+        (r"negative|\bnfm\b", "Negative for malignancy (NFM)"),
+        (r"\baus\b|atypia", "Atypia of undetermined significance (AUS)"),
+        (r"suspicious|\bsfm\b", "Suspicious for malignancy (SFM)"),
+        (r"secondary|mal-s", "Malignant (MAL), secondary"),
+        (r"primary|mal-p", "Malignant (MAL), primary"),
+        (r"malignant|\bmal\b", "Malignant (MAL)"),
+    ],
+    "Papanicolaou Society (pancreaticobiliary)": [
+        (r"non-?diagnostic", "Nondiagnostic"),
+        (r"negative", "Negative (for malignancy)"),
+        (r"atypical", "Atypical"),
+        (r"neoplastic:? ?benign", "Neoplastic: benign"),
+        (r"neoplastic:? ?other", "Neoplastic: other"),
+        (r"suspicious", "Suspicious (for malignancy)"),
+        (r"positive|malignant", "Positive/malignant"),
     ],
     "Paris": [
         (r"non-?diagnostic|unsatisf", "Non-diagnostic"),
@@ -61,6 +79,16 @@ CANON = {
         (r"hguc|high[- ]grade urothelial carcinoma", "HGUC"),
     ],
 }
+
+
+ORGAN_ALIAS = {"Cerebrospinal fluid": "CSF", "CNS": "CNS / CSF", "CSF": "CNS / CSF", "Skin/subcutis": "Skin", "Skin/adnexa": "Skin",
+               "Soft tissue/bone": "Soft tissue / bone", "Soft tissue": "Soft tissue / bone", "Bone": "Soft tissue / bone",
+               "Kidney/adrenal": "Kidney / adrenal", "Kidney": "Kidney / adrenal", "Adrenal": "Kidney / adrenal",
+               "Pancreas/biliary": "Pancreas / biliary", "Pancreas": "Pancreas / biliary", "Conjunctiva": "Eye / orbit", "Eye/orbit": "Eye / orbit",
+               "Testis": "Genitourinary", "Various (ROSE)": "Various (ROSE)"}
+ORGAN_ALIAS["Cerebrospinal fluid"] = "CNS / CSF"
+SYSTEM_ALIAS = {"IAC Yokohama (breast)": "IAC Yokohama", "IAC Sydney (lymph node)": "IAC Sydney",
+                "WHO lung": "WHO lung cytology", "Bethesda (thyroid cytopathology)": "Bethesda (thyroid)"}
 
 
 def canon_category(system, raw):
@@ -88,8 +116,12 @@ def norm_choices(r):
     if not ch:
         return None
     if all(isinstance(x, str) for x in ch):
-        correct = [a.strip() for a in (r.get("answer_category") or "").split(" / ") if a.strip()]
-        idx = [ch.index(a) for a in correct if a in ch]
+        src = r.get("correct_choice") or r.get("answer_category") or ""
+        correct = [a.strip() for a in (src if isinstance(src, list) else src.split(" / ")) if a.strip()]
+        strip = lambda x: re.sub(r"^\s*(?:[A-Ha-h]|\d+)[).:]\s+", "", x).strip().lower()
+        if not correct and r.get("answer_diagnosis"):
+            correct = [r["answer_diagnosis"]]
+        idx = [i for i, o in enumerate(ch) if o in correct or strip(o) in {c.lower() for c in correct}]
         if not idx:
             return None
         return [{"question": r.get("question") or "Interpretation?", "options": ch,
@@ -158,6 +190,8 @@ def main():
                 continue
             r["images"] = imgs
             r["source"] = r.get("source") or src
+            r["organ_system"] = ORGAN_ALIAS.get(r.get("organ_system"), r.get("organ_system"))
+            r["reporting_system"] = SYSTEM_ALIAS.get(r.get("reporting_system"), r.get("reporting_system"))
             r["answer_category_raw"] = r.get("answer_category")
             r["answer_category"] = canon_category(r.get("reporting_system"), r.get("answer_category"))
             cases.append(r)

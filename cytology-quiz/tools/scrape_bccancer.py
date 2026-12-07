@@ -205,9 +205,11 @@ def all_images(p, alt):
             m = re.search(r"Case (\d+)", ctx)
             if m and int(m.group(1)) != n_current[0]:
                 continue  # image of a different case misplaced in this panel
-            histo = bool(re.search(r"histolog|biops", ctx + " " + (e["alt"] or "") + " " + e["src"], re.I)) \
+            histo = bool(re.search(r"histolog|biops", ctx + " " + (e["alt"] or "") + " " + e["src"] + " " + (pp["choice"] or ""), re.I)) \
                 or bool(re.search(r"bx", os.path.basename(e["src"]), re.I))
             cap = ctx or e["alt"]
+            if re.match(r"(?i)histolog", pp["choice"] or "") and not cap:
+                cap = "histology"
             if histo and (not cap or "histolog" not in cap.lower()):
                 cap = "histology" + (": " + cap if cap else "")
             add(e, cap, histo)
@@ -318,7 +320,7 @@ def build():
             "stain": None,
             "clinical_history": history,
             "question": p["question"],
-            "choices": [pp["choice"] for pp in p["panels"]],
+            "choices": [pp["choice"] for pp in p["panels"] if re.match(r"^[A-H]\)", pp["choice"] or "")],
             "answer_category": None,
             "answer_diagnosis": ans,
             "discussion": disc,

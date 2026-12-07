@@ -57,7 +57,8 @@ def items():
     out = []
     for p in sorted(posts.values(), key=lambda x: x["date"]):
         title = clean(BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(" "))
-        out.append({"id": p["id"], "link": p["link"], "alt_link": p.get("alt_link"), "title": title,
+        raw = BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(" ").replace("\u00a0", " ")
+        out.append({"id": p["id"], "link": p["link"], "alt_link": p.get("alt_link"), "title": title, "raw_title": raw,
                     "date": p["date"][:10], "html": p["content"]["rendered"]})
     return out
 
@@ -145,7 +146,12 @@ STOP_HEAD = re.compile(r"^\s*(cytolog|cytopatholog|microscop|smear|diff[- ]?qui|
                        r"(fna|fine[- ]needle)[^.]{0,60}(showed|revealed|demonstrat))", re.I)
 
 
-def split_title(t):
+def split_title(t, raw=None):
+    if raw:
+        parts = re.split(r"\s{3,}", raw.strip(), maxsplit=1)
+        if len(parts) == 2 and AUTHOR_RE.search(parts[1]):
+            dx0, au0 = split_title(parts[0])
+            return dx0, clean(" ".join(x for x in (au0, parts[1]) if x))
     t = re.sub(r"\s+", " ", t.replace(" ", " ")).strip()
     raw = t
     m = re.match(r"^(.*?)(?::|\s(?=(?:Dr\.?\s)?[A-Z][a-zA-Z.\-]+(?:\s[A-Z]\.)?\s[A-Z][a-zA-Z\-]+,?\s*(?:MD|M\.D|DO)\b)|"
@@ -177,7 +183,7 @@ def build():
     blocked_imgs = [0]
     for it in items():
         rec_note = []
-        dx, title_authors = split_title(it["title"])
+        dx, title_authors = split_title(it["title"], it.get("raw_title"))
         bl = blocks(it["html"])
         # authors line: first non-empty block if it looks like names + degrees
         authors = title_authors
