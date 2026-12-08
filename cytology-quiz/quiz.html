@@ -87,9 +87,11 @@
 </header>
 <main>
   <div id="noStore" class="banner hidden" role="status">This browser is not keeping your results (private window, storage blocked or full). They last only until you close or reload this page.</div>
+  <div id="noPics" class="banner hidden" role="status"></div>
   <div id="noData" class="card hidden">
     <h2>No case data found</h2>
-    <p>Run <code>python3 -I tools/build_quiz_data.py</code> in the <code>cytology-quiz</code> folder to create <code>cases.js</code>, then reload.</p>
+    <p>The file <code>cases.js</code> belongs in the same folder as this page and is missing or empty. If the collection came as a download, unpack it again, every part into the same folder, and reload.</p>
+    <p class="small muted">If you are building the collection yourself: run <code>python3 -I tools/build_quiz_data.py</code> in the <code>cytology-quiz</code> folder to create <code>cases.js</code>.</p>
   </div>
 
   <!-- SETUP -->
@@ -151,7 +153,7 @@
         <div class="viewer" id="viewer">
           <img id="mainImg" alt="" draggable="false">
           <div class="vtools"><button id="zIn" title="Zoom in (+)">+</button><button id="zOut" title="Zoom out (−)">−</button><button id="zFit" title="Fit (0)">Fit</button><button id="z100" title="Actual pixels">1:1</button></div>
-          <div class="verr hidden" id="vErr" role="alert"><span>This picture did not load.</span><button id="vRetry">Try again</button></div>
+          <div class="verr hidden" id="vErr" role="alert"><span>This picture did not load.<span id="vErrWhy"></span></span><button id="vRetry">Try again</button></div>
           <div class="vinfo" id="vinfo"></div>
         </div>
         <div class="thumbs" id="thumbs"></div>
@@ -211,6 +213,7 @@
                 <p class="small muted">Answers you mark yourself are flagged as self-marked in your results. The weekly challenge has none.</p>
               </div>
               <div id="withheld" class="small"></div>
+              <div id="postNote" class="note hidden"></div>
               <div id="notes"></div>
               <h3 id="discH">Discussion</h3>
               <div class="disc" id="disc"></div>
@@ -231,10 +234,10 @@
       <div class="row"><label>Name or initials: <input type="text" id="chName" maxlength="24" autocomplete="off" style="width:14em"></label></div>
       <textarea id="chResultArea" readonly rows="2" style="margin-top:8px" aria-label="Result line"></textarea>
       <div class="row"><button id="btnCopyResult">Copy result line</button><span class="small muted" id="copyMsg" role="status"></span></div></div>
-    <div class="card"><h2>By reporting-system category</h2><div id="statsCat"></div></div>
+    <div class="card"><h2>By reporting-system category</h2><div id="statsCat" style="overflow-x:auto"></div></div>
     <div class="card"><h2>Confusion matrices (rows: reference, columns: your answer)</h2><div id="statsCM"></div></div>
     <div class="card"><h2>By organ / site</h2><div id="statsOrgan"></div></div>
-    <div class="card"><h2>Cases where you dropped points</h2><div id="statsMissed"></div></div>
+    <div class="card"><h2>Cases where you dropped points</h2><div id="statsMissed" style="overflow-x:auto"></div></div>
     <div class="card"><div class="row"><button id="btnCSV">Export attempts (CSV)</button><button id="btnCopyCSV">Copy as CSV</button><button id="btnReset">Erase my attempt history</button><span class="small muted" id="csvMsg" role="status"></span></div>
       <textarea id="csvArea" class="hidden" readonly rows="4" style="margin-top:8px" aria-label="Attempts as CSV"></textarea></div>
   </section>
@@ -468,9 +471,14 @@ function slip(t, x) {                                                   // is th
   if (PAIRS.some(([a, b]) => (t.startsWith(a) && x.startsWith(b)) || (t.startsWith(b) && x.startsWith(a)))) return false;
   return osa(t, x, slack) <= slack;
 }
+const OTHER_THING = ["itis", "oma", "oid", "osum"];                    // endings that make another diagnosis of a word: thyroid/thyroiditis
+function shortFor(t, x) {                                               // is the typed word t the key word x cut short?
+  if (!(t.length >= 6 && x.startsWith(t) && t.length >= 0.6 * x.length)) return false;
+  return !(VOCAB.has(t) && OTHER_THING.some(e => x.endsWith(e) && !t.endsWith(e)));
+}
 function wordHit(x, toks) {
   x = stem(x);
-  return toks.some(t => { t = stem(t); return t === x || slip(t, x) || (t.length >= 6 && x.startsWith(t) && t.length >= 0.6 * x.length); });
+  return toks.some(t => { t = stem(t); return t === x || slip(t, x) || shortFor(t, x); });
 }
 const synWords = new Map();                                             // synonym -> [its words, does it contain a denial word]
 function synOf(syn) {
@@ -710,13 +718,29 @@ function start() {
 }
 
 /* ---------- viewer ---------- */
+const LOCAL = location.protocol === "file:";                            // opened from a folder: a picture that fails is a file that is not there
+// A folder unpacked or synced only in part looks complete until a picture is asked for: test a few across the whole set at the start.
+function checkPictures() {
+  const all = [...new Set(CASES.flatMap(c => c.pre || []))].sort(), n = Math.min(12, all.length);
+  let done = 0, lost = 0;
+  for (let i = 0; i < n; i++) {
+    const t = new Image();
+    t.onload = t.onerror = e => {
+      lost += e.type === "error";
+      if (++done < n || !lost) return;
+      $("#noPics").textContent = `Pictures are missing from the img folder beside this page (${lost} of ${n} tried did not load). If the collection came as several zip files, unpack every one of them into the same folder. If the folder is synced from a shared drive, wait until the sync has finished. Then reload this page.`;
+      $("#noPics").classList.remove("hidden");
+    };
+    t.src = all[Math.floor((i + 0.5) * all.length / n)];
+  }
+}
 const V = { s:1, x:0, y:0, fit:true, w:0, h:0 };
 const img = $("#mainImg"), viewer = $("#viewer");
 function applyT() { img.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.s})`; $("#vinfo").textContent = img.naturalWidth ? `${img.naturalWidth}×${img.naturalHeight}px · ${Math.round(V.s*100)}%` : ""; }
 function fit() { const r = viewer.getBoundingClientRect(); if (!img.naturalWidth || !r.width) return; V.s = Math.min(r.width/img.naturalWidth, r.height/img.naturalHeight); V.x = (r.width - img.naturalWidth*V.s)/2; V.y = (r.height - img.naturalHeight*V.s)/2; V.fit = true; V.w = r.width; V.h = r.height; applyT(); }
 function zoomAt(f, cx, cy) { const r = viewer.getBoundingClientRect(); cx ??= r.width/2; cy ??= r.height/2; const ns = Math.max(0.05, Math.min(8, V.s*f)); V.x = cx - (cx - V.x)*ns/V.s; V.y = cy - (cy - V.y)*ns/V.s; V.s = ns; V.fit = false; applyT(); }
 img.addEventListener("load", () => { img.style.visibility = ""; $("#vErr").classList.add("hidden"); fit(); });
-img.addEventListener("error", () => { if (!img.getAttribute("src")) return; img.style.visibility = "hidden"; $("#vinfo").textContent = ""; $("#vErr").classList.remove("hidden"); });   // not a black box with the last picture's size
+img.addEventListener("error", () => { if (!img.getAttribute("src")) return; img.style.visibility = "hidden"; $("#vinfo").textContent = ""; $("#vErrWhy").textContent = LOCAL ? " Its file is not in the img folder beside this page." : ""; $("#vErr").classList.remove("hidden"); });   // not a black box with the last picture's size
 $("#vRetry").onclick = () => { if (S) showImage(S.k); };
 viewer.addEventListener("wheel", e => { e.preventDefault(); const r = viewer.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1/1.15, e.clientX - r.left, e.clientY - r.top); }, { passive:false });
 const ptrs = new Map();
@@ -758,6 +782,12 @@ function drawThumbs() {
   $("#thumbs").innerHTML = S.imgs.length > 1 ? S.imgs.map((im, k) =>
     `<button class="th${im.post ? " post" : ""}${k === S.k ? " on" : ""}" data-k="${k}" style="background-image:url('${encodeURI(im.file).replace(/'/g, "%27")}')" aria-label="Image ${k+1}${im.post ? " (teaching image)" : ""}"></button>`).join("") : "";
 }
+$("#postNote").onclick = e => {                                         // to the first teaching picture
+  if (!e.target.closest("#toPost")) return;
+  e.preventDefault();
+  const k = S.imgs.findIndex(im => im.post);
+  if (k >= 0) { showImage(k); viewer.scrollIntoView({ behavior:"smooth", block:"start" }); }
+};
 $("#thumbs").onclick = e => { const b = e.target.closest(".th"); if (b) { showImage(+b.dataset.k); if (e.detail > 0) b.blur(); } };   // focus stays free for Enter, as with the options
 $(".vtools").addEventListener("click", e => { const b = e.target.closest("button"); if (b && e.detail > 0) b.blur(); });
 
@@ -959,6 +989,8 @@ function reveal() {   // everything that was held back
   const post = Array.isArray(h.post) ? h.post : [], caps = h.pre_captions || [];
   S.imgs = c.pre.map((f, k) => ({ file:f, caption:caps[k] || "" })).concat(post.map(p => ({ file:p.file, caption:p.caption || "", post:true })));
   drawThumbs();
+  $("#postNote").innerHTML = post.length ? `${post.length === 1 ? "One teaching picture was" : post.length + " teaching pictures were"} added to the pictures above. <a href="#" id="toPost">Show ${post.length === 1 ? "it" : "them"}</a>` : "";
+  $("#postNote").classList.toggle("hidden", !post.length);
   const cap = S.imgs.map((im, k) => (im.caption || im.post) ? `<div><b>Image ${k+1}${im.post ? " (teaching image)" : ""}:</b> ${esc(im.caption)}</div>` : "").join("");
   $("#captions").innerHTML = cap; $("#captions").classList.toggle("hidden", !cap);
   $("#disc").textContent = h.discussion || ""; $("#discH").classList.toggle("hidden", !h.discussion);
@@ -1149,6 +1181,7 @@ else {
   facet("fsOrgan", "organ_system");
   facet("fsSystem", "reporting_system", k => k === "(unspecified)" ? "(no category question)" : k);
   home();
+  if (LOCAL) checkPictures();
 }
 }
 </script>

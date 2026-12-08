@@ -216,11 +216,22 @@ def slip(t, x):
     return osa(t, x, slack) <= slack
 
 
+OTHER_THING = ("itis", "oma", "oid", "osum")   # endings that make another diagnosis of a word: thyroid/thyroiditis, sarcoma/sarcomatoid
+
+
+def short_for(t, x):
+    """Is the typed word t the key word x cut short (granuloma for granulomatous, signet for signet-ring)? Not when t is a
+    term of its own and the missing ending names something else."""
+    if not (len(t) >= 6 and x.startswith(t) and len(t) >= 0.6 * len(x)):
+        return False
+    return not (t in VOCAB and any(x.endswith(e) and not t.endswith(e) for e in OTHER_THING))
+
+
 def word_hit(x, toks):
     x = stem(x)
     for t in toks:
         t = stem(t)
-        if t == x or slip(t, x) or (len(t) >= 6 and x.startswith(t) and len(t) >= 0.6 * len(x)):
+        if t == x or slip(t, x) or short_for(t, x):
             return True
     return False
 
@@ -487,6 +498,18 @@ SELFTEST_WHOLE = [("LSIL/HSIL", "full"), ("LSIL or HSIL", "full"), ("LSIL vs HSI
 NOT_NILM = {"f": [["hsil", "!nilm"]]}      # the key refuses an answer that also says NILM: the right diagnosis is named all the same
 SELFTEST_WHOLE2 = [("NILM, HSIL", "full"), ("NILM and HSIL", "full"), ("NILM or HSIL", "full"), ("NILM, HSIL unlikely", "none"), ("NILM", "none")]
 
+# a word cut short stands for the key word (granuloma for granulomatous), but not a term of its own for another thing
+SELFTEST_SHORT = [
+    ({"f": [["lymphocytic|autoimmune", "thyroiditis", "!subacute|granulomatous|riedel"], ["hashimoto"]], "p": [["thyroiditis"]]},
+     [("Hashimoto thyroiditis", "full"), ("lymphocytic thyroiditis", "full"), ("thyroiditis", "partial"), ("thyroidit", "partial"), ("granulomatous thyroiditis", "partial"),
+      ("anaplastic thyroid carcinoma", "none"), ("thyroid carcinoma", "none"), ("thyroid lymphoma", "none"), ("thyroid", "none")]),
+    ({"f": [["granulomatous", "inflammation|lymphadenitis"]], "p": [["granulomatous"]]},
+     [("granulomatous inflammation", "full"), ("granulomas, inflammation", "full"), ("granuloma", "partial")]),
+    ({"f": [["sarcomatoid", "carcinoma|mesothelioma"]], "p": [["sarcomatoid"]]},
+     [("sarcomatoid carcinoma", "full"), ("sarcomatoid mesotheliomas", "full"), ("sarcoma", "none"), ("carcinoma and sarcoma", "none")]),
+]
+
+
 if __name__ == "__main__":
     import json
     import sys
@@ -494,8 +517,8 @@ if __name__ == "__main__":
         for a in sys.argv[2:]:
             print(f"{grade(a, json.loads(sys.argv[1])):8}{a}")
         sys.exit(0)
-    set_vocab(vocab_of([k for k, _ in SELFTEST] + [{"f": [["adenoma"], ["satisfactory"], ["lgsil"], ["nsclc"], ["typical"]]}]))
-    bad = [(a, grade(a, k), w) for k, t in SELFTEST for a, w in t if grade(a, k) != w]
+    set_vocab(vocab_of([k for k, _ in SELFTEST + SELFTEST_SHORT] + [{"f": [["adenoma"], ["satisfactory"], ["lgsil"], ["nsclc"], ["typical"], ["thyroid"], ["granuloma"], ["sarcoma"]]}]))
+    bad = [(a, grade(a, k), w) for k, t in SELFTEST + SELFTEST_SHORT for a, w in t if grade(a, k) != w]
     hsil = SELFTEST[4][0]
     bad += [(a, grade(a, hsil, CTX), w) for a, w in SELFTEST_CTX if grade(a, hsil, CTX) != w]
     cin = {"f": [["cin 2|cin 3|cin ii|cin iii"]]}

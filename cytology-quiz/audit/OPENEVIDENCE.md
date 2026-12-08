@@ -29,7 +29,7 @@ Several answers rest on papers that quote the classification books, not on the b
 | `cj-14-14` | note | note shown, reworded | Shown. | Hornick and Fletcher 2003; Gleason and Fletcher 2007; Wang L 2022 |
 | `cj-14-25` | note | note shown, reworded | Shown; it gives the calcaneus and notes the conflict. | Dhillon and Nagi 2002; Dhillon and Tuli 2001; Prakash 2015; Gursu 2014 |
 | `cj-15-09` | note | note shown, reworded | Shown, reworded: the tumour is not coded as intermediate only. | Zhang 2023; Tsuchida 2026; Anderson and Doyle 2021; Janik 2023 |
-| `cj-17-04` | note | note not shown | Held as written: perineural invasion was found in 5 of 13 and 2 of 11 breast cases, so 'rare' overstates, and the WHO attribution was not confirmed. | Ji 2022; Huang 2021; Ju 2016 |
+| `cj-17-04` | note | note shown, reworded | The longer note first drafted stays unshown (held as written: perineural invasion was found in 5 of 13 and 2 of 11 breast cases, so 'rare' overstates, and the WHO attribution was not confirmed). This short note on the double key of question 3 replaces it; written by the audit from the same evidence and the source's own text. | Ji 2022; Huang 2021; Ju 2016 |
 | `cj-18-01` | note | note shown, reworded | Shown, reworded; no frequencies beyond the case reports. | Brzezinska 2023; Rai 2024; Singh K 2008; Wells 2015 |
 | `cj-18-15` | note | note shown as written | Shown as written. | Marcelis 2026; Smith 1996; Creytens 2020 |
 | `cj-20-10` | note | note shown, reworded | Shown, reworded from 'WHO accepts' to 'published validation supports'. | Folpe 2022; Baranov 2020; Kosemehmetoglu 2009; Wang AX 2025 |
@@ -47,3 +47,5 @@ Several answers rest on papers that quote the classification books, not on the b
 | `pscotm-2026-04` | note | note shown, reworded | Shown as a qualitative note; no percentage is given. | Carter 2007; Mitchell CM 2011; Hurnik 2019; Grillo 2022 |
 | `peir-lib-22860` | note | note shown, reworded | Shown, with the series that found T-lymphoblastic lymphoma first. | Habeshaw 1979; Garvin 1980; Weisenburger 1981; Vega 2006; Patel 2019 |
 | `jhu-03` | note | note shown, reworded | Reworded so that it does not quote the WHO lung reporting system, whose wording was not confirmed. | Pelosi and Travis 2024; Reuling 2022; Singh S 2020 |
+| `pscotm-2024-06` | note | note shown, written for this ruling | A note for the reader on the double key of question 3; written by the audit from the evidence given under key:pscotm-2024-06:2. | Bertoni 1997; Li CF 2008; Al-Ibraheemi 2019; Nakayama 2018 |
+| `pscotm-2024-12` | note | note shown, written for this ruling | A note for the reader on the double key of question 2; written by the audit from the evidence given under key:pscotm-2024-12:1. | Domanski 2006; Chebib 2015; Resnick 1997 |

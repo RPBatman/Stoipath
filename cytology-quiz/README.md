@@ -87,7 +87,11 @@ How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same c
 - **Spelling**: case, accents, plurals, full-width letters and British or American spelling do not matter. One slip is
   forgiven in words of 7 letters or more (two from 14), but never when what was typed is itself a term of the
   collection: "adenoma" is not read as "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as
-  "unsatisfactory", "typical" not as "atypical".
+  "unsatisfactory", "typical" not as "atypical". A word cut short stands for the key word when at least six letters
+  and six tenths of it are there ("granuloma" for "granulomatous"), but a term of the collection does not stand for a
+  longer word that names another thing (endings -itis, -oma, -oid, -osum): "thyroid" is not "thyroiditis" and "sarcoma"
+  is not "sarcomatoid". Before this limit any answer with the word "thyroid" earned "close" on 52 thyroiditis cases; of
+  1.1 million gradings (913 distinct keys against 1,210 reference diagnoses) the limit changes those and nothing else.
 
 Measured on the 3,066 keyed cases (1,339 distinct answer keys):
 
@@ -112,6 +116,10 @@ The marking is a set of rules over answer keys, not a reader, and it errs on unu
   and an abbreviation that ends in a period is not the end of a sentence ("Candida sp. Invasion not identified.");
 - two diagnoses that share their noun count as two only where the first is a diagnosis of the collection whose key
   needs that noun ("acinic and mucoepidermoid carcinoma" passes on a mucoepidermoid case).
+- "close" means what the key's own partial alternatives say, usually the right class of lesion: "non-small cell
+  carcinoma" is close on a small cell carcinoma, "non-Hodgkin lymphoma" on a Hodgkin lymphoma;
+- an abbreviation is accepted only where the key lists it: "ca" for carcinoma in 256 of the 636 keys that name a
+  carcinoma, and "high-grade TCC" or "HL" are refused.
 
 In practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot.
 
@@ -192,6 +200,28 @@ reference.
 Every bundle carries a `README.txt` for the person who receives only the folder: how to open it, that all parts of a
 split download go into one folder, where results are kept, and the terms of use.
 
+### Sharing with a training programme (Microsoft Teams, a shared drive)
+
+Teams and SharePoint store the folder but do not run it. An `.html` file opened from a channel's Files is downloaded, or
+shown in a sandboxed preview that loads neither `cases.js` nor the pictures and keeps no results; renaming it to `.aspx`
+needs a SharePoint administrator and is being retired; a "Website" tab has only opened the browser since 2024. (Checked
+in December 2026 against Microsoft's documentation as far as it could be reached; these products change often.) What
+works without an administrator:
+
+1. `python3 -I tools/package_bundle.py --max-px 1600 --zip`, and upload the one zip to the Files of a **private** team
+   of the programme. No sharing link for "anyone" or for the whole organisation: see the ⚠ sources in `SOURCES.md`.
+2. Each trainee downloads the zip, unpacks it to a folder on their own computer and opens `quiz.html` in Edge or
+   Chrome. A phone or tablet cannot run the quiz from a folder. The page says on its first screen when pictures are
+   missing (a download unpacked only in part, a folder still syncing).
+3. Results stay in each trainee's browser (in Chrome and Edge all pages opened from disk share one store per browser
+   profile, so two people on one Windows account see each other's results). For the weekly challenge, trainees post
+   their result line in the channel and anyone pastes the lines into the leaderboard box.
+4. A correction of texts or answer keys needs only `quiz.html` and `cases.js` again (12 MB) from a run with the same
+   options: pictures are named after their contents, so their names do not change.
+
+A link that opens the quiz directly needs a web host behind the organisation's sign-in, which is a job for its IT
+department; the folder is static and needs nothing on the server.
+
 `package_bundle.py`, `make_demo.py` and `tests/build_noaudit.py` write only into a folder that is absent, empty, or an
 earlier output of the same tool (it carries a `.quiz_output` marker). Any other folder is refused before anything is
 changed: the project folder, its parents, its `data/`, `img/`, `tools/`, `audit/`, `tests/` and `docs/`, hidden folders
@@ -225,6 +255,7 @@ node tests/flow.js                                               # each kind of 
 node tests/integrity.js                                          # two tabs, skip, storage refused, leaderboard input, a rebuilt collection
 node tests/marking.js                                            # the marking rules on the page, and cases.js without usable marking tables
 node tests/soak.js 300 7                                         # random walk over 300 cases with invariants checked
+node tests/folder.js                                             # opened from a folder (file://): pictures missing or all there, phone-width reveal and results
 (cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build
 python3 -I tools/audit_dxkeys.py --parity                        # the page marks typed answers exactly as tools/dxmatch.py
 python3 -I tools/dxmatch.py                                      # the marking rules on their own examples

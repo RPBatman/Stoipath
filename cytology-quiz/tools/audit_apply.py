@@ -356,7 +356,7 @@ def main():
             if e.get("show"):
                 o.pop("reader_note_pending", None)
                 o["reader_note"] = e.get("text") or was
-                what = "note shown" + (", reworded" if e.get("text") and e["text"] != was else " as written")
+                what = "note shown" + (", written for this ruling" if not was else ", reworded" if e.get("text") and e["text"] != was else " as written")
             else:
                 if o.pop("reader_note", None):
                     o["reader_note_pending"] = was

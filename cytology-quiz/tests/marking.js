@@ -35,6 +35,9 @@ async function mark(browser, id, answer, tail) {
 
 const RULES = [
   // [case, answer, verdict, note that only the first diagnosis was marked]
+  // a term of its own does not stand for a longer word that names another thing (thyroid / thyroiditis)
+  ['euroc-1664-03', 'anaplastic thyroid carcinoma', 'none', false], ['euroc-1664-03', 'papillary thyroid carcinoma', 'none', false], ['psatlas-0310', 'thyroid lymphoma', 'none', false],
+  ['euroc-1664-03', 'Hashimoto thyroiditis', 'full', false], ['euroc-1664-03', 'thyroiditis', 'partial', false], ['psatlas-0310', 'thyroidit', 'partial', false],
   // a denial that follows what it denies
   ['bwisc-0146', 'HSIL', 'full', false], ['bwisc-0146', 'HSIL unlikely', 'none', false], ['bwisc-0146', 'HSIL not identified', 'none', false], ['bwisc-0146', 'HSIL cannot be excluded', 'none', false],
   ['euroc-1917-02', 'small cell carcinoma ruled out', 'none', false], ['cj-03-13', 'T-cell lymphoma not identified', 'none', false], ['euroc-1751-01', 'Atypical cells, malignancy cannot be excluded', 'none', false],
