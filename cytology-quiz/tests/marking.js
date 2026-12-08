@@ -38,26 +38,42 @@ const RULES = [
   // a denial that follows what it denies
   ['bwisc-0146', 'HSIL', 'full', false], ['bwisc-0146', 'HSIL unlikely', 'none', false], ['bwisc-0146', 'HSIL not identified', 'none', false], ['bwisc-0146', 'HSIL cannot be excluded', 'none', false],
   ['euroc-1917-02', 'small cell carcinoma ruled out', 'none', false], ['cj-03-13', 'T-cell lymphoma not identified', 'none', false], ['euroc-1751-01', 'Atypical cells, malignancy cannot be excluded', 'none', false],
-  // "negative" denies only as "negative for"
+  // ... within its part of the answer: a remark set off by a dash or a sentence stop leaves the diagnosis standing
+  ['bwisc-0146', 'HSIL - invasion not identified', 'full', false], ['bcc-ng14', 'Schwannoma. Malignancy not identified.', 'full', false], ['cj-03-13', 'T-cell lymphoma (CD3+). Primary site not identified', 'full', false],
+  ['euroc-1917-02', 'small cell carcinoma - necrosis not seen', 'full', false], ['bwisc-0146', 'HSIL - not identified', 'none', false], ['bwisc-0146', 'No dysplasia. HSIL.', 'full', false],
+  ['bwisc-0146', 'HSIL less likely than LSIL', 'none', false], ['bwisc-0146', 'LSIL less likely than HSIL', 'full', false],
+  // "negative" denies as "negative for" and as the first word
   ['bwisc-0238', 'HPV-negative adenocarcinoma', 'full', false], ['cj-03-13', 'ALK-negative T-cell lymphoma', 'full', false], ['euroc-1751-01', 'Negative (for malignancy)', 'none', false],
+  ['bwisc-0146', 'Negative or HSIL', 'none', false], ['bwisc-0146', 'Negative HSIL', 'none', false], ['cj-19-26', 'Benign/negative for malignancy - Pseudocyst', 'full', false],
   // several diagnoses: the first counts, and the page says so
   ['bwisc-0146', 'LSIL, HSIL', 'none', true], ['bwisc-0146', 'LSIL/HSIL', 'none', true], ['bwisc-0146', 'LSIL or HSIL', 'none', true], ['bwisc-0146', 'HSIL, LSIL', 'full', false],
   ['bwisc-0146', 'low- and high-grade squamous intraepithelial lesion', 'none', true], ['bwisc-0134', 'low- and high-grade squamous intraepithelial lesion', 'full', false],
   ['bwisc-0146', 'CIN 1-3', 'none', true], ['bwisc-0134', 'CIN 1-3', 'full', false], ['bwisc-0146', 'CIN 2-3', 'full', false], ['bwisc-0146', 'mild to severe dysplasia', 'partial', true],
   ['basel-lung-11', 'small and non-small cell carcinoma', 'partial', true], ['euroc-1917-02', 'small and non-small cell carcinoma', 'full', false],
+  ['euroc-1702-01', 'acinic and mucoepidermoid carcinoma', 'partial', true], ['bwisc-0146', 'CIN 1 thru 3', 'none', true], ['jhu-39', 'low/high grade urothelial carcinoma', 'partial', true], ['bwisc-0146', 'NILM, HSIL', 'none', true],
+  // ... but one mixed finding, or a finding in front of the diagnosis, is not two answers
+  ['euroc-1688-04', 'acute and chronic sialadenitis', 'full', false], ['euroc-1710-18', 'suppurative and granulomatous inflammation', 'full', false], ['iarcbr-case-AGK', 'necrosis and suspicious for malignancy', 'full', false],
   // a category in front: the record's own is skipped, another one is a different answer
   ['pscotm-2002-02', 'V. Suspicious for malignancy: Papillary thyroid carcinoma', 'full', false], ['pscotm-2002-02', 'VI. Malignant: Papillary thyroid carcinoma', 'full', false],
-  ['pscotm-2002-02', 'II. Benign: Papillary thyroid carcinoma', 'none', true], ['bcc-ng14', 'IVA. Benign neoplasm: Schwannoma', 'full', false], ['bcc-ng14', 'VI. Malignant: Schwannoma', 'none', false],
+  ['pscotm-2002-02', 'II. Benign: Papillary thyroid carcinoma', 'none', true], ['bcc-ng14', 'IVA. Benign neoplasm: Schwannoma', 'full', false], ['bcc-ng14', 'VI. Malignant: Schwannoma', 'none', true],
   ['bcc-ng14', 'benign schwannoma', 'full', false], ['euroc-1861-01', 'Squamous cell carcinoma: Well differentiated invasive squamous carcinoma', 'full', false],
   ['cj-03-13', 'Suspicious for malignancy (SFM): T-cell lymphoma', 'none', true], ['cj-03-13', 'Malignant (MAL): T-cell lymphoma', 'full', false],
+  ['pscotm-2002-02', 'II. Benign - Papillary thyroid carcinoma', 'none', true], ['euroc-1675-01', 'II. Benign / VI. Malignant / IV. Follicular neoplasm', 'none', true],
+  ['bcc-ng13', 'Benign: epithelioid mesothelioma', 'none', true], ['wparis-00464', 'Negative for malignancy: high-grade urothelial carcinoma', 'none', true],
+  // a record without a category question has no reporting system: a category word in front is not held against it
+  ['pscotm-2009-10', 'Benign: Adenomyoepithelioma', 'full', false],
   // a record that asks for its category: another category's wording, or the whole list of options, earns nothing
-  ['euroc-1751-01', 'Malignant', 'full', false], ['euroc-1751-01', 'Suspicious for malignancy', 'none', false],
-  ['euroc-1751-01', 'Nondiagnostic (ND), Negative for malignancy (NFM), Atypia of undetermined significance (AUS), Suspicious for malignancy (SFM), Malignant (MAL)', 'none', false],
+  ['euroc-1751-01', 'Malignant', 'full', false], ['euroc-1751-01', 'Suspicious for malignancy', 'none', false], ['euroc-1751-01', 'Benign, malignant', 'none', true],
+  // ... and neither does the diagnosis under a hedge; a hedge about something else does no harm
+  ['euroc-1751-01', 'suspicious for adenocarcinoma', 'none', true], ['euroc-1751-01', 'Suspected malignancy', 'none', true], ['euroc-1751-01', 'Metastatic adenocarcinoma, suspicious for lung primary', 'full', false],
+  ['iarc-cyt19004', 'Adenocarcinoma, suspicious for endometrial primary', 'full', false],
+  ['euroc-1751-01', 'Nondiagnostic (ND), Negative for malignancy (NFM), Atypia of undetermined significance (AUS), Suspicious for malignancy (SFM), Malignant (MAL)', 'none', true],
   ['euroc-1718-05', 'Insufficient/inadequate, Benign, Atypical, Suspicious of malignancy, Malignant', 'none', true],
   // an anal Pap is marked against the cervical diagnoses too
-  ['bwisc-0301', 'AGC, HSIL', 'none', true], ['bwisc-0301', 'HSIL', 'full', false],
+  ['bwisc-0301', 'AGC, HSIL', 'none', true], ['bwisc-0301', 'HSIL', 'full', false], ['bwisc-0301', 'Trichomonas, HSIL', 'none', true], ['bwisc-0306', 'Trichomonas, squamous cell carcinoma', 'none', true],
   // letters as an input method writes them; words of the collection are not misspellings of each other
   ['bwisc-0146', '\uff28\uff33\uff29\uff2c', 'full', false], ['bwisc-0146', '\uff2c\uff33\uff29\uff2c\uff0c HSIL', 'none', true], ['bwisc-0238', 'adenoma', 'none', false], ['bwisc-0146', 'LGSIL', 'none', false],
+  ['bwisc-0146', 'L\u200bSIL, HSIL', 'none', true], ['bwisc-0238', 'endocervical adeno\u00adcarcinoma', 'full', false],
 ];
 // cases.js without usable marking tables: the page still marks, keeps the spelling guard, and never throws
 const TABLES = [
@@ -65,6 +81,8 @@ const TABLES = [
   ['rows that are no keys', 'window.QUIZ_MARK = { vocab: ["adenoma"], rows: { Gynecologic: [{ f: ["lsil"] }, { f: [null] }, { f: [[1, 2]] }, 7, null, { d: "x" }] }, sys: { "Bethesda (cervical)": "Gynecologic" }, labels: { "Bethesda (cervical)": [{ f: [null] }, 3] } };'],
   ['tables of the wrong shape', 'window.QUIZ_MARK = { vocab: "adenoma", rows: [1, 2], sys: 5, labels: "x" };'],
 ];
+// one damaged row among good ones, and a site named like a method of every object: the good rows must still be used
+const HALF = 'window.QUIZ_MARK = { vocab: ["adenoma"], rows: { Gynecologic: [{ f: [["lsil"]], d: "LSIL", cat: "LSIL", x: true }, { f: [null] }, { f: "x" }] }, sys: { "Bethesda (cervical)": ["toString", "constructor", "Gynecologic"] }, labels: {} };';
 
 (async () => {
   const browser = await chromium.launch();
@@ -85,6 +103,10 @@ const TABLES = [
     r = await mark(browser, 'bwisc-0146', 'LSIL, HSIL', tail);
     ok(r.g !== 'nothing shown' && !r.errs.length, `${what}: "LSIL, HSIL" is marked (${r.g}) without a page error ${r.errs.join(' | ')}`);
   }
+  let r = await mark(browser, 'bwisc-0146', 'LSIL, HSIL', HALF);
+  ok(r.g === 'none' && r.note && !r.errs.length, `one damaged row among good ones: "LSIL, HSIL" on an HSIL case is ${r.g} (the good rows are used) ${r.errs.join(' | ')}`);
+  r = await mark(browser, 'bwisc-0146', 'HSIL', HALF);
+  ok(r.g === 'full' && !r.errs.length, `one damaged row among good ones: "HSIL" is ${r.g} ${r.errs.join(' | ')}`);
   await browser.close();
   console.log(`${checks} checks, ${fails} failed`);
   process.exit(fails ? 1 : 0);

@@ -8,7 +8,8 @@ a synonym of several words needs every word, in any order. A term that starts wi
 
 How an answer is read:
   - case, accents, punctuation, a plural s and British or American spelling do not matter; "non-small", "non small" and
-    "nonsmall" are one word;
+    "nonsmall" are one word; full-width letters and ligatures are plain letters; soft hyphens and zero-width characters
+    are dropped;
   - one diagnosis is expected. Of several joined by "vs", "or", ";" or "?" only the first counts, and of two words
     joined by "/" the first ("LSIL/HSIL" is read as LSIL, "reactive/atypical urothelial cells" as reactive urothelial cells);
   - a spelling slip is forgiven in words of 7 letters or more (one slip; two from 14 letters), and so is a clear
@@ -16,24 +17,33 @@ How an answer is read:
     ("adenoma" is not a misspelt "adenoca"), when the first letters differ ("typical" / "atypical") or when the words
     differ in hyper/hypo, macro/micro or inter/intra;
   - words that follow "no", "not", "without", "negative for", "rule out", "exclude" ... are read as denied up to the next
-    comma, colon, bracket or "but / with / however / favor / showing". They cannot satisfy a term, unless the synonym
-    itself contains such a word ("negative for malignancy"). "and" does not end a denial. A denial may also follow what
-    it denies: "HSIL unlikely", "lymphoma not identified", "malignancy cannot be excluded" assert nothing;
+    comma, colon, bracket, sentence stop, spaced dash or "but / with / however / favor / showing / than". They cannot
+    satisfy a term, unless the synonym itself contains such a word ("negative for malignancy"). "and" does not end a
+    denial. "Negative" denies as "negative for" and as the first word of the answer; "HPV-negative carcinoma" asserts
+    the carcinoma. A denial may also follow what it denies, within its part of the answer: "HSIL unlikely",
+    "lymphoma not identified", "malignancy cannot be excluded" assert nothing, "HSIL - invasion not identified"
+    asserts HSIL;
   - with the other diagnoses of the same site and reporting system at hand (ctx), an answer that names a different
     diagnosis first and the right one after it is marked on the first. That holds for two complete diagnoses
     ("LSIL, HSIL") and for two that share their noun ("low- and high-grade squamous intraepithelial lesion",
-    "CIN 1-3", "small and non-small cell carcinoma");
+    "CIN 1-3", "small and non-small cell carcinoma"), not for one mixed finding ("acute and chronic sialadenitis").
+    What the source's own wording of the case names is never a different diagnosis;
   - a category of the record's reporting system in front of the diagnosis is no diagnosis of its own when it is the
     record's category ("V. Suspicious for malignancy: papillary carcinoma"). Another category of the system, set off
     by punctuation, is a different answer named first ("Benign: adenocarcinoma"). A loose risk word directly in front
-    of a specific diagnosis ("benign phyllodes tumour") is read as part of it.
+    of a specific diagnosis ("benign phyllodes tumour") is read as part of it;
+  - where the record asks for its category, an answer worded as another category earns no full credit, and neither
+    does a diagnosis under a hedge ("suspicious for adenocarcinoma" on a "Malignant" record).
 """
 import re
 import unicodedata
 
 CUES = {"no", "not", "without", "negative", "absent", "absence", "exclude", "excluded", "excludes", "excluding", "unlikely", "never", "nor"}
-ENDS = {"but", "with", "however", "favor", "favoring", "showing"}      # these end a denial
-JOINS = {"and", "plus", "to", "through"}                               # these join two parts of the answer; a denial carries over
+ENDS = {"but", "with", "however", "favor", "favoring", "showing", "than"}   # these end a denial ("X less likely than Y" asserts Y)
+JOINS = {"and", "plus", "to", "through", "thru", "till"}               # these join two parts of the answer; a denial carries over
+HEDGES = {"suspicious", "suspicion", "suspect", "suspected"}            # in front of a diagnosis they name the "suspicious" category, not the diagnosis
+# modifiers that describe one mixed finding when joined ("acute and chronic sialadenitis"), not two alternative answers
+TOGETHER = {"acute", "chronic", "subacute", "active", "suppurative", "granulomatous", "necrotizing", "reactive", "reparative", "degenerative", "inflammatory", "cystic", "solid", "hemorrhagic"}
 POST = {"not", "unlikely", "absent", "excluded", "exclude", "doubtful"} # a denial that may stand after what it denies ("HSIL not seen", "lymphoma unlikely")
 TAIL = {"seen", "identified", "present", "found", "detected", "evident", "likely", "favored", "confirmed", "demonstrated", "noted", "observed", "be", "is", "are", "was", "were", "been",
         "here", "excluded", "exclude", "unlikely", "absent", "doubtful", "not", "cannot", "can"}    # what may still follow such a denial
@@ -45,7 +55,7 @@ FILL = {"for", "of", "the", "a", "in", "is", "are", "favor", "favoring", "with",
 NUM = {"i", "ii", "iii", "iv", "v", "vi", "iva", "ivb", "1", "2", "3", "4", "5", "6", "4a", "4b", "c1", "c2", "c3", "c4", "c5", "bethesda", "milan", "paris", "tbsrtc", "tier", "class", "group", "diagnostic"}   # the number of a category and the name of its system
 _TOKEN = re.compile(r"[a-z0-9]+|[,;:()\[\]/?&+]")
 _ROMAN = r"(?:i{1,3}|iv|vi?|iva|ivb)"
-_SPELL = (("not otherwise specified", " nos "), ("less likely", " unlikely "), ("c/w", " consistent with "), ("w/o", " without "), ("w/", " with "), ("tumour", "tumor"), ("favour", "favor"), ("aem", "em"), ("paed", "ped"),
+_SPELL = (("not otherwise specified", " nos "), ("less likely", " unlikely "), ("c/w", " consistent with "), ("tumour", "tumor"), ("favour", "favor"), ("aem", "em"), ("paed", "ped"),
           ("foet", "fet"), ("gynaec", "gynec"), ("caec", "cec"), ("leuco", "leuko"), ("isation", "ization"), ("ising", "izing"), ("ised", "ized"))
 VOCAB = set()   # stems of the words used in the collection's answer keys; see set_vocab()
 
@@ -62,11 +72,15 @@ def set_vocab(ws):
 
 def fold(s):
     s = unicodedata.normalize("NFKD", str(s).lower())          # NFKD: full-width letters and ligatures become plain letters
-    s = re.sub("[\u0300-\u036f]", "", s)
+    s = re.sub("[\u0300-\u036f\u00ad\u200b-\u200d\u2060\ufeff]", "", s)                                   # accents; soft hyphens and zero-width characters, which a pasted text may carry inside a word
     s = re.sub(r"(^|[^a-z0-9])(?:r/o|rule[sd]? out)(?![a-z0-9])", r"\1 exclude ", s)
-    s = re.sub(r"([0-9])[ \t\r\n]*[-\u2010-\u2015][ \t\r\n]*(?=[0-9])", r"\1 to ", s)                   # "CIN 1-3": a range joins two answers
-    s = re.sub(r"(^|[^a-z0-9])(" + _ROMAN + r")[ \t\r\n]*[-\u2010-\u2015][ \t\r\n]*(?=" + _ROMAN + r"(?![a-z0-9]))", r"\1\2 to ", s)
+    s = re.sub(r"(^|[^a-z0-9])w/o(?![a-z0-9])", r"\1 without ", s)
+    s = re.sub(r"(^|[^a-z0-9])w/", r"\1 with ", s)                                                        # "w/ HSIL", but not "low/high"
+    s = re.sub(r"([0-9])[ \t\r\n]*[-~\u2010-\u2015\u2212][ \t\r\n]*(?=[0-9])", r"\1 to ", s)             # "CIN 1-3": a range joins two answers
+    s = re.sub(r"(^|[^a-z0-9])(" + _ROMAN + r")[ \t\r\n]*[-~\u2010-\u2015\u2212][ \t\r\n]*(?=" + _ROMAN + r"(?![a-z0-9]))", r"\1\2 to ", s)
     s = re.sub(r"\([ \t\r\n]*(?=for[^a-z0-9])", " ", s)                                               # "Negative (for malignancy)" is read as "negative for malignancy"
+    s = re.sub(r"([a-z0-9]{3}|[)\]%+])\.(?=[ \t\r\n]|$)", r"\1 , ", s)                                # the end of a sentence separates like a comma ("T. vaginalis" stays whole)
+    s = re.sub(r"[ \t]+[-\u2010-\u2015\u2212]+[ \t]+|[\u2013-\u2015]|[|\r\n]+", " , ", s)             # and so do a spaced dash, a long dash, a bar and a new line
     for a, b in _SPELL:
         s = s.replace(a, b)
     return re.sub(r"(^|[^a-z0-9])oe(?=[sd])", r"\1e", s)
@@ -105,7 +119,8 @@ def read_marks(answer, whole=False):
     toks = _TOKEN.findall(fold(answer))
     while toks and toks[0] in ("?", ";"):
         toks.pop(0)
-    cue = any(t in CUES for t in toks)
+    denies = lambda i: toks[i] in CUES and (toks[i] != "negative" or i == 0 or (i + 1 < len(toks) and toks[i + 1] == "for"))   # "negative" denies as "negative for ..." and as the first word
+    cue = any(denies(i) for i in range(len(toks)))
     cut = len(toks)
     for i, t in enumerate(toks):
         if not whole and (t in (";", "?", "vs", "versus") or (t == "or" and not cue)):
@@ -141,7 +156,11 @@ def read_marks(answer, whole=False):
             else:
                 parts.append(len(out))
         elif t == "/" and i > 0 and toks[i - 1].isalnum() and i + 1 < cut and toks[i + 1].isalnum():
-            if len(toks[i + 1]) > 2 and not whole and toks[i + 1] not in CUES:
+            if re.fullmatch(_ROMAN, toks[i + 1]) and not re.fullmatch(_ROMAN + "|[0-9]+", toks[i - 1]) and i + 2 < cut and toks[i + 2].isalpha() and len(toks[i + 2]) > 2:
+                if not whole:
+                    break                                      # "II. Benign / IV. Follicular neoplasm": a numbered category after the slash is the alternative
+                joins.add(len(out))
+            elif len(toks[i + 1]) > 2 and not whole and toks[i + 1] not in CUES:
                 i += 1                                         # the word after the slash is the alternative: not counted ("CK5/6", "N/C", "T/NK" stay whole)
             else:
                 joins.add(len(out))
@@ -156,8 +175,8 @@ def read_marks(answer, whole=False):
                 denied, post = False, -1
                 parts.append(len(out))
             out.append((t, not denied))
-            if t in CUES and (t != "negative" or (i + 1 < cut and toks[i + 1] == "for")):
-                denied = True                                  # "negative" denies only as "negative for ...": "HPV-negative squamous cell carcinoma" asserts the carcinoma
+            if t in CUES and (t != "negative" or len(out) == 1 or (i + 1 < cut and toks[i + 1] == "for")):
+                denied = True                                  # "HPV-negative squamous cell carcinoma" asserts the carcinoma; "Negative HSIL" and "negative for HSIL" deny it
             if t in POST:
                 post = len(out) - 1
         i += 1
@@ -258,20 +277,20 @@ def row_reading(d):
 
 def rivals(key, ctx):
     """Three lists from ctx: the rows that stand for a different diagnosis than this record's (not a kind of its diagnosis, not the genus of
-    it, not something within the category the record asks for); the labels of the record's own category; the other categories of its
-    reporting system."""
+    it, not something the source's own wording of the case names, not something within the category the record asks for); the labels of
+    the record's own category; the other categories of its reporting system."""
     own = {ctx.get("cat")} | set(ctx.get("accept") or [])
     own.discard(None)
-    d = read_answer(ctx.get("d") or "")
+    said = [read_answer(ctx.get("d") or "")] + [row_reading(t) for t in ctx.get("also") or [] if t]     # the reference diagnosis and the source's wordings of it
     other, label = [], []
     for r in ctx.get("rows") or []:
         if r.get("x") and r.get("cat") in own:
             label.append(r)
         elif not (r["f"] == key.get("f") or (ctx.get("x") and r.get("cat") and r.get("cat") == ctx.get("cat"))
-                  or meets(row_reading(r.get("d") or ""), key.get("f") or []) or meets(d, r["f"])):
+                  or meets(row_reading(r.get("d") or ""), key.get("f") or []) or any(meets(t, r["f"]) for t in said)):
             other.append(r)
     labels = ctx.get("labels") or []
-    kin = [d] + [read_answer(o) for o in sorted(own)]          # a category that the record's diagnosis or its own category is a kind of is not another category
+    kin = said + [read_answer(o) for o in sorted(own)]          # a category that the record's diagnosis or its own category is a kind of is not another category
     return other, label + [r for r in labels if r.get("cat") in own], [r for r in labels if r.get("cat") not in own and not any(meets(t, r["f"]) for t in kin)]
 
 
@@ -290,12 +309,15 @@ def label_words(ctx):
 def grade(answer, key, ctx=None, whole=False):
     """ctx = {"d": reference diagnosis, "cat": its category, "accept": other accepted categories, "x": the category is the diagnosis,
               "rows": [{"f": alternatives, "d": diagnosis, "cat": category, "x": bool}, ...] for the other diagnoses of the same site or system,
-              "labels": [{"f": alternatives, "cat": category}, ...] for the categories of the record's reporting system}
-    whole=True reads every alternative of the answer, not only the first: was the right diagnosis named at all?"""
+              "labels": [{"f": alternatives, "cat": category}, ...] for the categories of the record's reporting system,
+              "also": other wordings of the reference diagnosis (the source's own)}
+    whole=True asks another question: is the right diagnosis named anywhere in the answer, in any alternative or after another diagnosis?"""
     toks, joins, bounds = read_marks(answer, whole)
     g = level(toks, key)
     n = len(toks)
-    if g != "full" or not ctx or whole or n < 2:
+    if whole:
+        return "full" if g == "full" or any(level(toks[j:], key) == "full" for j in sorted(joins | bounds)) else g
+    if g != "full" or not ctx or n < 2:
         return g
     other, label, cats = rivals(key, ctx)
     lw = label_words(ctx)
@@ -317,7 +339,11 @@ def grade(answer, key, ctx=None, whole=False):
         seg = toks[start:k]
         h = level(seg, key)
         if h == "full":
+            if any(start < j < k for j in joins):
+                break                                          # two answers that share their noun: the test below decides
             return "full"                                      # the diagnosis named first is the right one
+        if k in joins and seg[-1][0] in TOGETHER and toks[k][0] in TOGETHER:
+            continue                                           # "suppurative and granulomatous inflammation": one mixed finding, not two answers
         if plain(seg) and not ctx.get("x"):
             # only risk words so far: they are a different answer when they name another category of the system and are set off from the diagnosis
             hit = k in bounds and full(seg, cats) and not full(seg, label) and not all(w in dw or w in FILL or w in NUM for w, _ in seg)
@@ -331,12 +357,22 @@ def grade(answer, key, ctx=None, whole=False):
         chain = [j - 1, j]
         while chain[-1] + 1 in joins:
             chain.append(chain[-1] + 1)
+        if all(toks[i][0] in TOGETHER for i in chain):
+            continue                                           # "acute and chronic", "suppurative and granulomatous": one mixed finding
         first = [t for i, t in enumerate(toks) if i not in chain[1:]]
         h = level(first, key)
-        if h != "full" and rival(first) and any(level([t for i, t in enumerate(toks) if i == m or i not in chain], key) == "full" for m in chain[1:]):
+        # the first reading must be another diagnosis because of the word before the join ("necrosis and suspicious for malignancy" is not "necrosis for malignancy")
+        if h != "full" and rival(first) and not rival([t for i, t in enumerate(toks) if i not in chain]) and any(
+                level([t for i, t in enumerate(toks) if i == m or i not in chain], key) == "full" for m in chain[1:]):
             return h
-    if ctx.get("x") and wording(toks) and full(toks, cats) and not full(toks, label):
-        return level(toks, {"p": key.get("p")})               # the record asks for its category and the answer is worded as another one
+    if ctx.get("x"):
+        if wording(toks) and full(toks, cats) and not full(toks, label):
+            return level(toks, {"p": key.get("p")})           # the record asks for its category and the answer is worded as another one
+        i = next((i for i, (w, ok) in enumerate(toks) if ok and w in HEDGES), -1)
+        if i >= 0 and level(toks[:i], key) != "full":          # "suspicious for adenocarcinoma" on a record that asks for "malignant": the diagnosis stands under the hedge
+            end = min([j for j in bounds if j > i] + [n])
+            if level(toks[:i] + toks[end:], key) != "full" and level([t for t in toks if t[0] not in HEDGES], key) == "full":
+                return level(toks, {"p": key.get("p")})
     return g
 
 
@@ -350,9 +386,15 @@ SELFTEST = [
       ("small cell carcinoma ruled out", "none"), ("small cell carcinoma unlikely", "none"), ("small cell carcinoma not identified", "none"), ("small cell carcinoma (SCLC) is not seen", "none"),
       ("small cell carcinoma, cannot be excluded", "none"), ("small cell carcinoma is less likely", "none"), ("small cell carcinoma, lymphoma unlikely", "full"), ("small cell carcinoma (primary not identified)", "full"),
       # "negative" denies only as "negative for"
-      ("TTF-1 negative small cell carcinoma", "full"), ("small cell carcinoma, TTF-1 negative", "full"), ("negative for small cell carcinoma", "none"),
-      # letters as an input method writes them
-      ("\uff53\uff4d\uff41\uff4c\uff4c cell carcinoma", "full"), ("\uff33\uff23\uff2c\uff23", "full")]),
+      # ... but only within its part of the answer: a dash, a sentence stop or a comma sets the remark off
+      ("small cell carcinoma - necrosis not identified", "full"), ("small cell carcinoma. Lymphoma not excluded.", "full"), ("small cell carcinoma \u2014 lymphoma is unlikely", "full"),
+      ("small cell carcinoma - not identified", "none"), ("small cell carcinoma. Unlikely.", "none"), ("lymphoma less likely than small cell carcinoma", "full"),
+      ("small cell carcinoma less likely than lymphoma", "none"), ("no T. vaginalis, small cell carcinoma", "full"), ("No malignancy. Small cell carcinoma.", "full"),
+      # "negative" denies only as "negative for" and as the first word
+      ("TTF-1 negative small cell carcinoma", "full"), ("small cell carcinoma, TTF-1 negative", "full"), ("negative for small cell carcinoma", "none"), ("negative or small cell carcinoma", "none"),
+      ("Negative small cell carcinoma", "none"), ("small cell carcinoma w/ necrosis", "full"), ("small cell carcinoma w/o necrosis", "full"),
+      # letters as an input method writes them, and characters that cannot be seen
+      ("\uff53\uff4d\uff41\uff4c\uff4c cell carcinoma", "full"), ("\uff33\uff23\uff2c\uff23", "full"), ("s\u200bmall cell carcin\u00adoma", "full")]),
     ({"f": [["nilm|negative for intraepithelial lesion|negative for malignancy"]], "p": [["benign|normal|negative"]]},
      [("NILM", "full"), ("Negative for intraepithelial lesion or malignancy", "full"), ("negative", "partial"), ("no malignancy", "none"), ("benign reactive", "partial"), ("Negative (for malignancy)", "full")]),
     ({"f": [["malignant|malignancy"]]},
@@ -363,7 +405,8 @@ SELFTEST = [
       ("adenocarcinoma, not otherwise specified", "full"), ("adenoma", "none"), ("adenocarcnoma", "full"), ("\ufb01broadenoma", "none")]),
     ({"f": [["hsil|hgsil|high grade squamous intraepithelial lesion"]], "p": [["sil|lsil|dysplasia"]]},
      [("HSIL", "full"), ("LGSIL", "none"), ("LSIL/HSIL", "partial"), ("HSIL/LSIL", "full"), ("HSIL/CIN3", "full"), ("ASC-US/HSIL", "none"), ("w/ HSIL", "full"), ("high-grade squamous intraepithelial lesion (CIN 2/3)", "full"),
-      ("negative for malignancy and HSIL", "none"), ("HSIL unlikely", "none"), ("HSIL (not seen)", "none"), ("atypical squamous cells, HSIL cannot be excluded", "none")]),
+      ("negative for malignancy and HSIL", "none"), ("HSIL unlikely", "none"), ("HSIL (not seen)", "none"), ("atypical squamous cells, HSIL cannot be excluded", "none"),
+      ("low/high grade squamous intraepithelial lesion", "none"), ("HSIL - invasion not identified", "full"), ("L\u200bSIL", "partial")]),
     ({"f": [["unsatisfactory|nondiagnostic|inadequate"]]}, [("satisfactory", "none"), ("unsatisfactory", "full"), ("unsatisfactry", "full"), ("non-diagnostic", "full")]),
     ({"f": [["atypical"]]}, [("typical", "none"), ("atypical", "full"), ("atypcal", "full")]),
     ({"f": [["neuroblastoma"]]}, [("nephroblastoma", "none"), ("neuroblastma", "full")]),
@@ -381,8 +424,19 @@ SELFTEST_CTX = [("LSIL, HSIL", "partial"), ("HSIL, LSIL", "full"), ("LSIL HSIL",
                 ("CIN 3, HSIL", "full"), ("squamous intraepithelial lesion, HSIL", "full"), ("NILM, HSIL", "none"), ("HSIL", "full"), ("high grade lesion HSIL", "full"),
                 # two answers that share their noun: the first counts
                 ("low- and high-grade squamous intraepithelial lesion", "none"), ("high- and low-grade squamous intraepithelial lesion", "full"), ("low to high grade squamous intraepithelial lesion", "none"),
-                ("LSIL & HSIL", "partial"), ("LSIL + HSIL", "partial"), ("CIN 3 and HSIL", "full"), ("HSIL and CIN 3", "full")]
-SELFTEST_RANGE = [("CIN 1-3", "none"), ("CIN 2-3", "full"), ("CIN 2/3", "full"), ("CIN 1/3", "none"), ("CIN I-III", "none"), ("CIN 3", "full"), ("CIN 1 to 3", "none"), ("CIN 3-1", "full")]      # key: CIN 2 or CIN 3
+                ("LSIL & HSIL", "partial"), ("LSIL + HSIL", "partial"), ("CIN 3 and HSIL", "full"), ("HSIL and CIN 3", "full"), ("LSIL - HSIL", "partial"), ("LSIL. HSIL.", "partial"), ("LS\u200bIL, HSIL", "partial")]
+SELFTEST_RANGE = [("CIN 1-3", "none"), ("CIN 2-3", "full"), ("CIN 2/3", "full"), ("CIN 1/3", "none"), ("CIN I-III", "none"), ("CIN 3", "full"), ("CIN 1 to 3", "none"), ("CIN 3-1", "full"),
+                  ("CIN 1\u22123", "none"), ("CIN 1~3", "none"), ("CIN 1 thru 3", "none"), ("CIN 2\u22123", "full")]      # key: CIN 2 or CIN 3
+# joined words: one mixed finding, a finding in front of the diagnosis, and two diagnoses that share their noun
+SIAL = {"f": [["chronic", "sialadenitis"]], "p": [["sialadenitis"]]}
+CTX_SIAL = {"d": "Chronic sialadenitis", "cat": None, "accept": [], "x": False, "rows": [{"f": [["acute", "sialadenitis"]], "d": "Acute sialadenitis"}, {"f": [["granulomatous"]], "d": "Granulomatous sialadenitis"}]}
+SUSP = {"f": [["suspicious", "malignancy|malignant"]]}
+CTX_SUSP = {"d": "Suspicious for malignancy", "cat": "Suspicious", "accept": [], "x": True, "rows": [{"f": [["malignant|malignancy", "!suspicious"]], "d": "Malignant", "cat": "Malignant", "x": True}]}
+MEC = {"f": [["mucoepidermoid|mec"]], "p": [["carcinoma"]]}
+CTX_MEC = {"d": "Mucoepidermoid carcinoma", "cat": None, "accept": [], "x": False, "rows": [{"f": [["acinic", "carcinoma"]], "d": "Acinic cell carcinoma"}]}
+SELFTEST_JOIN = [(SIAL, CTX_SIAL, [("acute and chronic sialadenitis", "full"), ("acute sialadenitis, chronic sialadenitis", "partial"), ("granulomatous and chronic sialadenitis", "full")]),
+                 (SUSP, CTX_SUSP, [("necrosis and suspicious for malignancy", "full"), ("suspicious for malignancy", "full")]),
+                 (MEC, CTX_MEC, [("acinic and mucoepidermoid carcinoma", "partial"), ("mucoepidermoid and acinic cell carcinoma", "full"), ("mucoepidermoid carcinoma", "full")])]
 # a record with a specific diagnosis in a tiered system, and one whose diagnosis is the tier itself
 LIPOMA = {"f": [["lipoma"]], "p": [["benign neoplasm|benign tumor"]]}
 TIERS = [{"f": [["benign", "!suspicious|atypical|malignant"]], "d": "Benign", "cat": "Benign", "x": True}, {"f": [["malignant|malignancy"]], "d": "Malignant", "cat": "Malignant", "x": True},
@@ -401,14 +455,22 @@ CTX_PTC = {"d": "Papillary thyroid carcinoma", "cat": "V. Suspicious for maligna
            "rows": [{"f": [["suspicious", "malignancy"], ["thymic carcinoma"]], "d": "Suspicious for malignancy, favour thymic carcinoma", "cat": "V. Suspicious for malignancy"},
                     {"f": [["medullary", "carcinoma"]], "d": "Medullary thyroid carcinoma", "cat": "VI. Malignant"}]}
 MAL = {"f": [["malignant|malignancy"]]}
+MAL2 = {"f": [["malignant|malignancy", "!suspicious"], ["carcinoma|adenocarcinoma"]]}
 CTX_MAL = {"d": "Malignant", "cat": "VI. Malignant", "accept": [], "x": True, "labels": LABELS, "rows": []}
 SELFTEST_LABEL = [(PTC, CTX_PTC, [("V. Suspicious for malignancy: Papillary thyroid carcinoma", "full"), ("VI. Malignant: papillary carcinoma", "full"), ("Bethesda V, papillary carcinoma", "full"),
                                   ("Suspicious for malignancy (PTC)", "full"), ("II. Benign: papillary carcinoma", "none"), ("Benign, papillary carcinoma", "none"), ("benign papillary carcinoma", "full"),
                                   ("suspicious for papillary carcinoma", "full"), ("V. Suspicious for malignancy: medullary carcinoma, papillary carcinoma", "partial"),
-                                  ("I. Nondiagnostic, II. Benign, IV. Follicular neoplasm, V. Suspicious for malignancy, VI. Malignant: papillary carcinoma", "none"), ("TTF-1 positive, papillary carcinoma", "full")]),
+                                  ("I. Nondiagnostic, II. Benign, IV. Follicular neoplasm, V. Suspicious for malignancy, VI. Malignant: papillary carcinoma", "none"), ("TTF-1 positive, papillary carcinoma", "full"),
+                                  ("II. Benign - papillary carcinoma", "none"), ("II. Benign. Papillary carcinoma.", "none"), ("II. Benign / V. Suspicious for malignancy: papillary carcinoma", "none"),
+                                  ("IV. Follicular neoplasm: papillary carcinoma", "none"), ("V. Suspicious for malignancy - papillary carcinoma", "full")]),
                   (MAL, CTX_MAL, [("Malignant", "full"), ("VI. Malignant", "full"), ("positive for malignancy", "full"), ("Suspicious for malignancy", "none"), ("V. Suspicious for malignancy", "none"),
-                                  ("malignant cells present", "full"), ("II. Benign, VI. Malignant", "none"), ("VI. Malignant, II. Benign", "full"), ("metastatic malignancy", "full")])]
+                                  ("malignant cells present", "full"), ("II. Benign, VI. Malignant", "none"), ("VI. Malignant, II. Benign", "full"), ("metastatic malignancy", "full")]),
+                  # a hedge in front of the diagnosis names the "suspicious" category on a record that asks for "malignant"; a hedge about something else does not
+                  (MAL2, CTX_MAL, [("adenocarcinoma", "full"), ("suspicious for adenocarcinoma", "none"), ("suspected malignancy", "none"), ("atypical cells, suspicious for adenocarcinoma", "none"),
+                                   ("metastatic adenocarcinoma, suspicious for lung primary", "full"), ("adenocarcinoma suspicious for lung primary", "full"), ("Malignant: adenocarcinoma, suspect breast primary", "full")])]
 SELFTEST_WHOLE = [("LSIL/HSIL", "full"), ("LSIL or HSIL", "full"), ("LSIL vs HSIL", "full"), ("LSIL; HSIL", "full"), ("LSIL? HSIL", "full"), ("LSIL", "partial"), ("no HSIL", "none"), ("HSIL unlikely", "none")]
+NOT_NILM = {"f": [["hsil", "!nilm"]]}      # the key refuses an answer that also says NILM: the right diagnosis is named all the same
+SELFTEST_WHOLE2 = [("NILM, HSIL", "full"), ("NILM and HSIL", "full"), ("NILM or HSIL", "full"), ("NILM, HSIL unlikely", "none"), ("NILM", "none")]
 
 if __name__ == "__main__":
     import json
@@ -423,7 +485,8 @@ if __name__ == "__main__":
     bad += [(a, grade(a, hsil, CTX), w) for a, w in SELFTEST_CTX if grade(a, hsil, CTX) != w]
     cin = {"f": [["cin 2|cin 3|cin ii|cin iii"]]}
     bad += [(a, grade(a, cin, CTX), w) for a, w in SELFTEST_RANGE if grade(a, cin, CTX) != w]
-    bad += [(a, grade(a, k, cx), w) for k, cx, t in SELFTEST_TIER + SELFTEST_LABEL for a, w in t if grade(a, k, cx) != w]
+    bad += [(a, grade(a, k, cx), w) for k, cx, t in SELFTEST_TIER + SELFTEST_LABEL + SELFTEST_JOIN for a, w in t if grade(a, k, cx) != w]
     bad += [(a, grade(a, hsil, None, True), w) for a, w in SELFTEST_WHOLE if grade(a, hsil, None, True) != w]
+    bad += [(a, grade(a, NOT_NILM, None, True), w) for a, w in SELFTEST_WHOLE2 if grade(a, NOT_NILM, None, True) != w]
     print("dxmatch selftest", "FAILED " + str(bad) if bad else "ok")
     sys.exit(1 if bad else 0)

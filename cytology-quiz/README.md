@@ -66,18 +66,22 @@ How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same c
 
 - **One diagnosis.** Of several, the first counts, whether they are joined by "vs", "or", ";", "?" or "/", written one
   after the other ("LSIL, HSIL", "LSIL and HSIL", "LSIL (HSIL)") or share their noun ("low- and high-grade squamous
-  intraepithelial lesion", "CIN 1-3", "small and non-small cell carcinoma"). The page knows the other diagnoses of the
-  same site and reporting system. After the reference appears it says so when the right diagnosis was in the answer
-  but not first.
+  intraepithelial lesion", "CIN 1-3", "small and non-small cell carcinoma"). One mixed finding ("acute and chronic
+  sialadenitis") is one answer. The page knows the other diagnoses of the same site and reporting system. After the
+  reference appears it says so when the right diagnosis was in the answer but not first.
 - **A category in front of the diagnosis.** The case's own category (or one it also accepts) is skipped:
   "V. Suspicious for malignancy: papillary thyroid carcinoma" is marked on the carcinoma. Another category of the same
   reporting system, set off by punctuation, is a different answer named first: "II. Benign: papillary thyroid
   carcinoma" earns nothing, and neither does the pasted list of all categories. A loose risk word directly in front of
-  a specific diagnosis ("benign phyllodes tumour") is read as part of it. Where the category is what the case asks for
-  (a "Malignant" or "HSIL" record), an answer worded as another category earns no full credit.
+  a specific diagnosis ("benign phyllodes tumour") is read as part of it.
+- **Where the category is what the case asks for** (a "Malignant" or "HSIL" record), an answer worded as another
+  category earns no full credit, and neither does the diagnosis under a hedge ("suspicious for adenocarcinoma" on a
+  "Malignant" record). A hedge about something else does no harm ("adenocarcinoma, suspicious for lung primary").
 - **Denials are read**, before or after what they deny: "no malignant cells", "negative for malignancy and dysplasia",
-  "r/o lymphoma", "HSIL unlikely", "lymphoma not identified" and "malignancy cannot be excluded" assert nothing.
-  "Negative" denies only as "negative for": "HPV-negative squamous cell carcinoma" is a carcinoma.
+  "r/o lymphoma", "HSIL unlikely", "lymphoma not identified" and "malignancy cannot be excluded" assert nothing. A
+  denial reaches as far as its part of the answer: a comma, a sentence stop or a spaced dash sets a remark off, so
+  "HSIL - invasion not identified" is HSIL. "Negative" denies as "negative for" and as the first word of the answer:
+  "HPV-negative squamous cell carcinoma" is a carcinoma.
 - **Spelling**: case, accents, plurals, full-width letters and British or American spelling do not matter. One slip is
   forgiven in words of 7 letters or more (two from 14), but never when what was typed is itself a term of the
   collection: "adenoma" is not read as "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as
@@ -85,16 +89,25 @@ How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same c
 
 Measured on the 3,066 keyed cases (1,339 distinct answer keys):
 
-- every reference diagnosis earns full credit;
-- of 400 sampled answers that put another diagnosis of the same site in front of the right one, 390 lose full credit
-  whatever the separator, and with the right one in front 384 keep it;
-- the case's own category in front of the reference diagnosis keeps full credit in all 988 keys that have a category,
-  and another category of the system in front loses it in 96% (6,303 of 6,557 combinations);
-- 21 of 4,656 reference texts are marked down, all of them a source's own wording that opens with another finding.
+- every reference diagnosis earns full credit, and so does every wording the sources themselves use (4,656 texts);
+- of 400 sampled answers that put another diagnosis of the same site in front of the right one, 391 lose full credit
+  with each of the usual separators (comma, space, "and", bracket, "&", "+"), and with the right one in front 383
+  keep it;
+- the case's own category in front of the reference diagnosis keeps full credit in all 988 combinations (939 keys have
+  a category), and another category of the system in front loses it in 96% (6,288 of 6,557 combinations).
 
-The marking is a set of rules over answer keys, not a reader. It errs on unusual wording in both directions, a misspelt
-rival diagnosis is not recognised as one, and a diagnosis of another organ in front of the right one is ignored. In
-practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot.
+The marking is a set of rules over answer keys, not a reader, and it errs on unusual wording in both directions:
+
+- a misspelt rival diagnosis is not recognised as one, and a diagnosis of another organ in front of the right one is
+  ignored;
+- a finding that the collection also has as a diagnosis counts as the first answer when it comes first ("inflammation,
+  HSIL"), and a general term in front of the specific one earns "close" ("NILM, reactive changes associated with
+  radiation" on a radiation-change case);
+- "Negative" in front of a diagnosis counts as another category only where the case's reporting system has such a
+  category and words it so (not for cervical cases), and a category given by its number alone is not recognised;
+- a remark that runs on without punctuation is read with the diagnosis ("HSIL invasion not identified" denies both).
+
+In practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot.
 
 ### Weekly challenge and leaderboard
 
@@ -173,7 +186,7 @@ The record format is defined in [SCHEMA.md](SCHEMA.md).
   question (one that asks for more than the category, such as endocervical or endometrial among atypical glandular
   cells, is kept), removes the source's own option letters, and keeps a repeated question once;
 - writes the marking tables for typed answers (the vocabulary of all answer keys, the other diagnoses per site, the
-  sites that share a reporting system, and the categories of each system), scrambled like the answers;
+  sites that share a reporting system or its wording, and the categories of each system), scrambled like the answers;
 - gives every picture a meaningless name under `img/` and scrambles the answer half of each case;
 - moves cases with no copyable picture into the link-only list.
 

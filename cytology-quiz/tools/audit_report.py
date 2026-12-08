@@ -80,7 +80,7 @@ def main():
         ("Fact check", "model agents (strongest tier) with PubMed", f"{sum(v for k, v in fc.items() if 'not checked' not in k)} statements the audit itself added or changed (notes for readers, answer keys, categories)"),
         ("Typed-answer keys", "model agents (fast tier), then strongest tier", f"{len(keys)} keys, one per distinct reference diagnosis; {len(kfix)} that also accepted another diagnosis at the same site were reviewed and {sum(1 for r in kfix if r.get('changed'))} tightened"),
         ("Code", "model agents (strongest tier)", "quiz page, build and packaging tools: answer handling, scoring, storage, phone gestures; then three reviews of the staged flow, "
-                 "the weekly challenge and robustness, and a review of the fixes themselves (56 findings in all, each reproduced by a second agent before it was fixed)"),
+                 "the weekly challenge and robustness, and two reviews of the fixes themselves (82 findings in all, each reproduced by a second agent; the few left as they are, are listed as limits of the marking in README.md)"),
     ]) + "\n")
     R.append("No reviewer was a human pathologist. Treat every correction as a proposal with its reasons attached, and the points under “Still open” as needing a pathologist's eye.\n")
 
@@ -136,6 +136,7 @@ def main():
              "(before or after it: \"no malignant cells\", \"HSIL unlikely\"), "
              "and marks only the first of several diagnoses, also when a different diagnosis of the same site or reporting system is written in front of the right one or shares its noun with it "
              "(\"LSIL, HSIL\", \"low- and high-grade squamous intraepithelial lesion\"). The case's own category in front of the diagnosis is skipped; another category of its reporting system there is a different answer. "
+             "Every reference diagnosis, and every wording of it that the sources use, earns full credit. "
              f"For {sum(1 for k in keys.values() if k.get('cat_is_dx'))} reference diagnoses the diagnosis is the reporting category itself, so the category is not asked again after a correct typed answer. "
              "`tools/dxmatch.py` is the marking program; the quiz page carries the same algorithm, and `tools/audit_dxkeys.py --parity` compares the two.\n")
     R.append("A key is a list of accepted wordings written by a model, not a pathologist's marking. It will sometimes refuse a correct answer worded in a way nobody listed. In practice mode a resident can then mark the answer themselves (recorded as self-marked); "

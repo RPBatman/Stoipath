@@ -137,6 +137,13 @@ def parity():
         "V. Suspicious for malignancy: papillary thyroid carcinoma", "VI. Malignant: adenocarcinoma", "II. Benign, adenocarcinoma", "Benign: schwannoma", "Malignant (MAL): T-cell lymphoma",
         "Suspicious for malignancy (SFM)", "Nondiagnostic (ND), Negative for malignancy (NFM), Atypia of undetermined significance (AUS), Suspicious for malignancy (SFM), Malignant (MAL)",
         "Squamous cell carcinoma: well differentiated squamous carcinoma", "HSIL: squamous cell carcinoma", "AGC, HSIL", "Bethesda V, papillary carcinoma", "IVA. Benign neoplasm: pleomorphic adenoma",
+        # remarks set off by a dash or a sentence stop; "negative" as a first word; hedges; lists with slashes and bars; characters that cannot be seen
+        "HSIL - invasion not identified", "Schwannoma. Malignancy not identified.", "carcinoma \u2014 lymphoma not excluded", "T-cell lymphoma (CD3+). Primary site not identified", "adenocarcinoma - not identified",
+        "negative or HSIL", "Negative - HSIL", "Negative HSIL", "Negative, carcinoma", "no T. vaginalis, HSIL", "No malignancy. Reactive mesothelial cells.", "lymphoma less likely than carcinoma",
+        "carcinoma less likely than lymphoma", "suspicious for adenocarcinoma", "suspected malignancy", "metastatic adenocarcinoma, suspicious for lung primary", "malignancy suspected",
+        "II. Benign / VI. Malignant / IV. Follicular neoplasm", "II. Benign - VI. Malignant", "II. Benign | IV. Follicular neoplasm", "Benign. Malignant.", "low/high grade urothelial carcinoma", "w/ HSIL", "w/o atypia, HSIL",
+        "acute and chronic sialadenitis", "suppurative and granulomatous inflammation", "necrosis and suspicious for malignancy", "acinic and mucoepidermoid carcinoma", "CIN 1\u22123", "CIN 1~3", "CIN 1 thru 3",
+        "L\u200bSIL, HSIL", "adeno\u00adcarcinoma", "HSIL un\u200blikely", "NILM, reactive cellular changes associated with radiation", "Benign/negative for malignancy - pseudocyst",
         "\uff28\uff33\uff29\uff2c", "\uff2c\uff33\uff29\uff2c\uff0c HSIL", "\ufb01broadenoma", "HSIL\u00a0(CIN\u00a03)", "\u0130nvasive carcinoma", "stra\u00dfe \u03c3\u03c2 carcinoma", "ad\u00e9nocarcinome", "A\u0308denocarcinoma"]
     rnd, work = random.Random(5), []
     for c in cases[::4]:
@@ -145,10 +152,12 @@ def parity():
         cat = [o for o in B.ORDER.get(c.get("reporting_system"), []) if o != c.get("answer_category")]
         extra = [f"{d}, {own}" for d in oth] + ([f"{own}, {oth[0]}", f"{oth[0]} {own}", f"{oth[0]} and {own}", f"{oth[0]} ({own})", f"{oth[0]}/{own}", f"{own} vs {oth[0]}", f"not {oth[0]} but {own}",
                                                  f"{own} & {oth[0]}", f"{oth[0]} to {own}"] if oth else [])
-        extra += [f"{own} unlikely", f"{own} not identified", f"{own}, cannot be excluded"]
+        extra += [f"{own} unlikely", f"{own} not identified", f"{own}, cannot be excluded", f"{own} - invasion not identified", f"{own}. Malignancy not identified.", f"negative or {own}", f"Negative - {own}",
+                  f"suspicious for {own}", f"necrosis and {own}"] + [t for t in ctx["also"]]
         if c.get("answer_category"):
             extra += [f"{c['answer_category']}: {own}", f"{c['answer_category']} {own}"] + [f"{o}: {own}" for o in cat[:3]] + [f"{o}, {own}" for o in cat[3:5]] + cat[:2] + [", ".join(B.ORDER[c["reporting_system"]])]
-        work.append({"key": c["dx_keys"], "ctx": {**ctx, "rows": c.get("organ_system") or "", "labels": c.get("reporting_system") or ""}, "extra": extra})
+        # rows and labels are named as the page finds them: by the site, and by the system of a record that has a category question
+        work.append({"key": c["dx_keys"], "ctx": {**ctx, "rows": c.get("organ_system") or "", "labels": (c.get("reporting_system") if c.get("answer_category") else None) or ""}, "extra": extra})
     html = open(os.path.join(B.HERE, "quiz.html"), encoding="utf-8").read()
     m = re.search(r"/\* dxmatch:start \*/(.*?)/\* dxmatch:end \*/", html, re.S)
     if not m:

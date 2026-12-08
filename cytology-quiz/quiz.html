@@ -291,22 +291,27 @@ let markT = null;
 const isKey = f => Array.isArray(f) && f.every(a => Array.isArray(a) && a.every(t => typeof t === "string"));
 function markCtx(c, h) {
   if (!markT) {
-    let m = typeof window.QUIZ_MARK === "string" ? unseal(window.QUIZ_MARK, "quiz-mark") : window.QUIZ_MARK;
+    let m = null;
+    try { m = typeof window.QUIZ_MARK === "string" ? unseal(window.QUIZ_MARK, "quiz-mark") : window.QUIZ_MARK; } catch (e) {}
     if (!isObj(m)) m = {};
-    const lists = (t, ok) => { const o = {}; if (isObj(t)) for (const k of Object.keys(t)) if (Array.isArray(t[k])) o[k] = t[k].filter(ok); return o; };
-    markT = { rows: lists(m.rows, x => isObj(x) && isKey(x.f) && (x.d == null || typeof x.d === "string")), labels: lists(m.labels, x => isObj(x) && isKey(x.f) && typeof x.cat === "string"),
-              sys: lists(m.sys, x => typeof x === "string"), ctx: new Map() };
-    let vocab = Array.isArray(m.vocab) ? m.vocab.filter(w => typeof w === "string") : [];
+    const part = k => { try { return m[k]; } catch (e) { return null; } };
+    // own entries only, on an object without a prototype: a site called "toString" finds nothing
+    const lists = (t, ok) => { const o = Object.create(null); if (isObj(t)) for (const k of Object.keys(t)) if (Array.isArray(t[k])) o[k] = t[k].filter(ok); return o; };
+    let vocab = part("vocab");
+    vocab = Array.isArray(vocab) ? vocab.filter(w => typeof w === "string") : [];
     if (!vocab.length) vocab = vocabOf(CASES.map(x => H(x).dx_keys).filter(k => isObj(k) && isKey(k.f || []) && isKey(k.p || [])));
-    setVocab(vocab);
+    setVocab(vocab);                                            // first: the spelling guard holds whatever the other tables are
+    markT = { rows: lists(part("rows"), x => isObj(x) && isKey(x.f) && (x.d == null || typeof x.d === "string")), labels: lists(part("labels"), x => isObj(x) && isKey(x.f) && typeof x.cat === "string"),
+              sys: lists(part("sys"), x => typeof x === "string"), ctx: new Map() };
   }
   const site = c.organ_system || "", sys = c.reporting_system || "", id = site + "\n" + sys;
   if (!markT.ctx.has(id)) {
     const sites = [site].concat((markT.sys[sys] || []).filter(x => x !== site));          // an anal Pap is marked against the cervical diagnoses too
     markT.ctx.set(id, { rows: sites.flatMap(x => markT.rows[x] || []), labels: markT.labels[sys] || [] });
   }
-  const t = markT.ctx.get(id);
-  return { d: h.key_dx || h.answer_diagnosis || "", cat: h.answer_category, accept: Array.isArray(h.accept) ? h.accept : [], x: !!h.cat_is_dx, rows: t.rows, labels: t.labels };
+  const t = markT.ctx.get(id), d = h.key_dx || h.answer_diagnosis || "";
+  return { d, cat: h.answer_category, accept: Array.isArray(h.accept) ? h.accept : [], x: !!h.cat_is_dx, rows: t.rows, labels: t.labels,
+           also: [h.answer_diagnosis, h.source_wording].filter(x => typeof x === "string" && x && x !== d) };
 }
 function markTyped(v) {                                         // the tables are an extra: a fault in them must not stop the marking
   try { return gradeTyped(v, S.keys, markCtx(cur, S.h)); } catch (e) { return gradeTyped(v, S.keys); }
@@ -343,17 +348,20 @@ function show(v) { for (const id of ["vSetup","vCase","vStats"]) $("#"+id).class
    One diagnosis is expected: of several joined by "vs", "or", ";", "?" or "/" the first counts, and so does a different diagnosis of the same site or
    reporting system named in front of the right one, as a whole ("LSIL, HSIL") or sharing its noun ("low- and high-grade SIL", "CIN 1-3") (ctx).
    The record's own category in front of the diagnosis is skipped; another category of its system, set off by punctuation, is a different answer.
-   Words after "no", "not", "without", "negative for", "rule out" ... are read as denied up to the next comma or "but"; a denial may also follow
-   what it denies ("HSIL unlikely", "lymphoma not identified").
+   Words after "no", "not", "without", "negative for", "rule out" ... are read as denied up to the next comma, sentence stop, spaced dash or "but";
+   a denial may also follow what it denies, within its part of the answer ("HSIL unlikely", "lymphoma not identified").
    A spelling slip is forgiven in words of 7 letters or more, but never when the typed word is itself a word of the collection's answer keys. */
 const CUES = new Set(["no", "not", "without", "negative", "absent", "absence", "exclude", "excluded", "excludes", "excluding", "unlikely", "never", "nor"]);
-const ENDS = new Set(["but", "with", "however", "favor", "favoring", "showing"]);       // these end a denial
-const JOINS = new Set(["and", "plus", "to", "through"]);                                // these join two parts of the answer; a denial carries over
+const ENDS = new Set(["but", "with", "however", "favor", "favoring", "showing", "than"]);   // these end a denial ("X less likely than Y" asserts Y)
+const JOINS = new Set(["and", "plus", "to", "through", "thru", "till"]);                // these join two parts of the answer; a denial carries over
+const HEDGES = new Set(["suspicious", "suspicion", "suspect", "suspected"]);            // in front of a diagnosis they name the "suspicious" category, not the diagnosis
+// modifiers that describe one mixed finding when joined ("acute and chronic sialadenitis"), not two alternative answers
+const TOGETHER = new Set(["acute", "chronic", "subacute", "active", "suppurative", "granulomatous", "necrotizing", "reactive", "reparative", "degenerative", "inflammatory", "cystic", "solid", "hemorrhagic"]);
 const POST = new Set(["not", "unlikely", "absent", "excluded", "exclude", "doubtful"]); // a denial that may stand after what it denies
 const TAIL = new Set(["seen", "identified", "present", "found", "detected", "evident", "likely", "favored", "confirmed", "demonstrated", "noted", "observed", "be", "is", "are", "was", "were", "been",
                       "here", "excluded", "exclude", "unlikely", "absent", "doubtful", "not", "cannot", "can"]);                                // what may still follow such a denial
 const PAIRS = [["hyper", "hypo"], ["macro", "micro"], ["inter", "intra"]];              // never a spelling slip of each other
-const SPELL = [["not otherwise specified", " nos "], ["less likely", " unlikely "], ["c/w", " consistent with "], ["w/o", " without "], ["w/", " with "], ["tumour", "tumor"], ["favour", "favor"], ["aem", "em"],
+const SPELL = [["not otherwise specified", " nos "], ["less likely", " unlikely "], ["c/w", " consistent with "], ["tumour", "tumor"], ["favour", "favor"], ["aem", "em"],
                ["paed", "ped"], ["foet", "fet"], ["gynaec", "gynec"], ["caec", "cec"], ["leuco", "leuko"], ["isation", "ization"], ["ising", "izing"], ["ised", "ized"]];
 // A risk tier in front of a diagnosis is its category, not a second diagnosis ("Malignant: adenocarcinoma", "benign phyllodes tumour").
 const TIER = new Set(["benign", "malignant", "malignancy", "atypical", "atypia", "suspicious", "suspect", "neoplasm", "neoplastic", "nonneoplastic", "positive", "negative", "nondiagnostic",
@@ -362,16 +370,22 @@ const FILL = new Set(["for", "of", "the", "a", "in", "is", "are", "favor", "favo
 const NUM = new Set(["i", "ii", "iii", "iv", "v", "vi", "iva", "ivb", "1", "2", "3", "4", "5", "6", "4a", "4b", "c1", "c2", "c3", "c4", "c5", "bethesda", "milan", "paris", "tbsrtc", "tier", "class", "group",
                      "diagnostic"]);                                                    // the number of a category and the name of its system
 const ROMAN = "(?:i{1,3}|iv|vi?|iva|ivb)";
-const RANGE = new RegExp("(^|[^a-z0-9])(" + ROMAN + ")[ \\t\\r\\n]*[-\\u2010-\\u2015][ \\t\\r\\n]*(?=" + ROMAN + "(?![a-z0-9]))", "g");
+const RANGE = new RegExp("(^|[^a-z0-9])(" + ROMAN + ")[ \\t\\r\\n]*[-~\\u2010-\\u2015\\u2212][ \\t\\r\\n]*(?=" + ROMAN + "(?![a-z0-9]))", "g");
+const ROMAN_ONLY = new RegExp("^" + ROMAN + "$"), NUMBER = new RegExp("^(?:" + ROMAN + "|[0-9]+)$");
 const VOCAB = new Set();                                                                // stems of the words of all answer keys
 const stem = w => w.length > 4 && w.endsWith("s") && !/(ss|is|us)$/.test(w) ? w.slice(0, -1) : w;
 function setVocab(ws) { VOCAB.clear(); for (const w of ws) VOCAB.add(stem(w)); }
 function fold(s) {
-  s = String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");       // NFKD: full-width letters and ligatures become plain letters
+  s = String(s).toLowerCase().normalize("NFKD");                                       // NFKD: full-width letters and ligatures become plain letters
+  s = s.replace(/[\u0300-\u036f\u00ad\u200b-\u200d\u2060\ufeff]/g, "");                // accents; soft hyphens and zero-width characters, which a pasted text may carry inside a word
   s = s.replace(/(^|[^a-z0-9])(?:r\/o|rule[sd]? out)(?![a-z0-9])/g, "$1 exclude ");
-  s = s.replace(/([0-9])[ \t\r\n]*[-‐-―][ \t\r\n]*(?=[0-9])/g, "$1 to ");    // "CIN 1-3": a range joins two answers
+  s = s.replace(/(^|[^a-z0-9])w\/o(?![a-z0-9])/g, "$1 without ");
+  s = s.replace(/(^|[^a-z0-9])w\//g, "$1 with ");                                      // "w/ HSIL", but not "low/high"
+  s = s.replace(/([0-9])[ \t\r\n]*[-~\u2010-\u2015\u2212][ \t\r\n]*(?=[0-9])/g, "$1 to ");   // "CIN 1-3": a range joins two answers
   s = s.replace(RANGE, "$1$2 to ");
   s = s.replace(/\([ \t\r\n]*(?=for[^a-z0-9])/g, " ");                                 // "Negative (for malignancy)" is read as "negative for malignancy"
+  s = s.replace(/([a-z0-9]{3}|[)\]%+])\.(?=[ \t\r\n]|$)/g, "$1 , ");                    // the end of a sentence separates like a comma ("T. vaginalis" stays whole)
+  s = s.replace(/[ \t]+[-\u2010-\u2015\u2212]+[ \t]+|[\u2013-\u2015]|[|\r\n]+/g, " , "); // and so do a spaced dash, a long dash, a bar and a new line
   for (const [a, b] of SPELL) s = s.split(a).join(b);
   return s.replace(/(^|[^a-z0-9])oe(?=[sd])/g, "$1e");
 }
@@ -394,7 +408,8 @@ const isWord = t => /^[a-z0-9]/.test(t);
 function readMarks(answer, whole) {
   const toks = fold(answer).match(/[a-z0-9]+|[,;:()\[\]\/?&+]/g) || [];
   while (toks.length && (toks[0] === "?" || toks[0] === ";")) toks.shift();
-  const cue = toks.some(t => CUES.has(t));
+  const denies = i => CUES.has(toks[i]) && (toks[i] !== "negative" || i === 0 || toks[i + 1] === "for");   // "negative" denies as "negative for ..." and as the first word
+  const cue = toks.some((t, i) => denies(i));
   let cut = whole ? -1 : toks.findIndex(t => t === ";" || t === "?" || t === "vs" || t === "versus" || (t === "or" && !cue));
   if (cut < 0) cut = toks.length;
   const out = [], joins = new Set(), bounds = new Set(), parts = [0], opened = [];   // parts: where the parts of the answer begin in out
@@ -414,14 +429,17 @@ function readMarks(answer, whole) {
       else if (t === ")" || t === "]") { if (opened.length) parts.length = opened.pop(); }   // what follows a bracket belongs to the part the bracket stands in
       else parts.push(out.length);
     } else if (t === "/" && i > 0 && isWord(toks[i - 1]) && i + 1 < cut && isWord(toks[i + 1])) {
-      if (toks[i + 1].length > 2 && !whole && !CUES.has(toks[i + 1])) i++;   // the word after the slash is the alternative: not counted
+      if (ROMAN_ONLY.test(toks[i + 1]) && !NUMBER.test(toks[i - 1]) && i + 2 < cut && /^[a-z]{3,}$/.test(toks[i + 2])) {
+        if (!whole) break;                                              // "II. Benign / IV. Follicular neoplasm": a numbered category after the slash is the alternative
+        joins.add(out.length);
+      } else if (toks[i + 1].length > 2 && !whole && !CUES.has(toks[i + 1])) i++;   // the word after the slash is the alternative: not counted
       else joins.add(out.length);
     } else if (JOINS.has(t) || t === "&" || t === "+" || (whole && (t === "or" || t === "vs" || t === "versus"))) joins.add(out.length);
     else if (isWord(t)) {
       if (t === "non" && i + 1 < cut && isWord(toks[i + 1])) { t += toks[i + 1]; i++; }
       if (ENDS.has(t)) { close(); denied = false; post = -1; parts.push(out.length); }
       out.push([t, !denied]);
-      if (CUES.has(t) && (t !== "negative" || (i + 1 < cut && toks[i + 1] === "for"))) denied = true;   // "HPV-negative carcinoma" asserts the carcinoma
+      if (CUES.has(t) && (t !== "negative" || out.length === 1 || (i + 1 < cut && toks[i + 1] === "for"))) denied = true;   // "HPV-negative carcinoma" asserts the carcinoma
       if (POST.has(t)) post = out.length - 1;
     }
   }
@@ -481,15 +499,17 @@ function meets(toks, alts) {                                            // an al
 }
 const rowRead = new Map();                                              // a row's diagnosis -> as read
 function rowReading(d) { let v = rowRead.get(d); if (!v) rowRead.set(d, v = readAnswer(d)); return v; }
-/* Three lists from ctx: the rows that stand for a different diagnosis than this record's (not a kind of it, not its genus, not something within the
-   category the record asks for); the labels of the record's own category; the other categories of its reporting system. */
+/* Three lists from ctx: the rows that stand for a different diagnosis than this record's (not a kind of it, not its genus, not something the source's
+   own wording of the case names, not something within the category the record asks for); the labels of the record's own category; the other
+   categories of its reporting system. */
 function rivals(key, ctx) {
-  const own = new Set([ctx.cat].concat(ctx.accept || []).filter(v => v != null)), d = readAnswer(ctx.d || ""), kf = JSON.stringify(key.f || null), other = [], label = [];
+  const own = new Set([ctx.cat].concat(ctx.accept || []).filter(v => v != null)), kf = JSON.stringify(key.f || null), other = [], label = [];
+  const said = [readAnswer(ctx.d || "")].concat((ctx.also || []).filter(Boolean).map(rowReading));   // the reference diagnosis and the source's wordings of it
   for (const r of ctx.rows || []) {
     if (r.x && r.cat != null && own.has(r.cat)) label.push(r);
-    else if (!(JSON.stringify(r.f) === kf || (ctx.x && r.cat && r.cat === ctx.cat) || meets(rowReading(r.d || ""), key.f || []) || meets(d, r.f))) other.push(r);
+    else if (!(JSON.stringify(r.f) === kf || (ctx.x && r.cat && r.cat === ctx.cat) || meets(rowReading(r.d || ""), key.f || []) || said.some(t => meets(t, r.f)))) other.push(r);
   }
-  const labels = ctx.labels || [], kin = [d].concat([...own].sort().map(o => readAnswer(o)));   // a category the record's diagnosis or own category is a kind of is not another category
+  const labels = ctx.labels || [], kin = said.concat([...own].sort().map(o => readAnswer(o)));   // a category the record's diagnosis or own category is a kind of is not another category
   return [other, label.concat(labels.filter(r => own.has(r.cat))), labels.filter(r => !own.has(r.cat) && !kin.some(t => meets(t, r.f)))];
 }
 function labelWords(ctx) {                                              // the words the category labels of the record's reporting system are made of
@@ -497,11 +517,13 @@ function labelWords(ctx) {                                              // the w
   for (const r of ctx.labels || []) for (const alt of r.f) for (const term of alt) if (!term.startsWith("!")) for (const syn of term.split("|")) for (const w of synOf(syn)[0]) out.add(stem(w));
   return out;
 }
-/* ctx = {d, cat, accept, x, rows, labels}: the record's diagnosis and category, the rows of the other diagnoses of its site and system, and the
-   labels of the categories of its system. whole: was the right diagnosis named at all, in any alternative of the answer? */
+/* ctx = {d, cat, accept, x, rows, labels, also}: the record's diagnosis and category, the rows of the other diagnoses of its site and system, the
+   labels of the categories of its system, and the source's other wordings of the diagnosis.
+   whole asks another question: is the right diagnosis named anywhere in the answer, in any alternative or after another diagnosis? */
 function gradeTyped(answer, key, ctx, whole) {
   const [toks, joins, bounds] = readMarks(answer, whole), g = level(toks, key), n = toks.length;
-  if (g !== "full" || !ctx || whole || n < 2) return g;
+  if (whole) return g === "full" || [...joins, ...bounds].some(j => level(toks.slice(j), key) === "full") ? "full" : g;
+  if (g !== "full" || !ctx || n < 2) return g;
   const [other, label, cats] = rivals(key, ctx), lw = labelWords(ctx);
   const full = (t, rows) => rows.some(r => level(t, { f: r.f }) === "full");
   const loose = w => TIER.has(w) || FILL.has(w) || NUM.has(w);
@@ -518,7 +540,11 @@ function gradeTyped(answer, key, ctx, whole) {
   const dw = new Set(readAnswer(ctx.d || "").map(t => t[0]));
   for (let k = start + 1; k < n; k++) {                                 // does the answer open with a different diagnosis, and is it right without that opening?
     const seg = toks.slice(start, k), h = level(seg, key);
-    if (h === "full") return "full";                                    // the diagnosis named first is the right one
+    if (h === "full") {
+      if ([...joins].some(j => start < j && j < k)) break;              // two answers that share their noun: the test below decides
+      return "full";                                                    // the diagnosis named first is the right one
+    }
+    if (joins.has(k) && TOGETHER.has(seg[seg.length - 1][0]) && TOGETHER.has(toks[k][0])) continue;   // "suppurative and granulomatous inflammation": one mixed finding, not two answers
     // only risk words so far: they are a different answer when they name another category of the system and are set off from the diagnosis
     const hit = plain(seg) && !ctx.x ? bounds.has(k) && full(seg, cats) && !full(seg, label) && !seg.every(x => dw.has(x[0]) || FILL.has(x[0]) || NUM.has(x[0])) : rival(seg);
     if (hit && level(toks.slice(k), key) === "full") return h;          // the first diagnosis counts
@@ -527,10 +553,19 @@ function gradeTyped(answer, key, ctx, whole) {
     if (joins.has(j - 1)) continue;                                     // counted with the chain it belongs to
     const chain = [j - 1, j];
     while (joins.has(chain[chain.length - 1] + 1)) chain.push(chain[chain.length - 1] + 1);
+    if (chain.every(i => TOGETHER.has(toks[i][0]))) continue;           // "acute and chronic", "suppurative and granulomatous": one mixed finding
     const later = chain.slice(1), first = toks.filter((t, i) => !later.includes(i)), h = level(first, key);
-    if (h !== "full" && rival(first) && later.some(m => level(toks.filter((t, i) => i === m || !chain.includes(i)), key) === "full")) return h;
+    // the first reading must be another diagnosis because of the word before the join ("necrosis and suspicious for malignancy" is not "necrosis for malignancy")
+    if (h !== "full" && rival(first) && !rival(toks.filter((t, i) => !chain.includes(i))) && later.some(m => level(toks.filter((t, i) => i === m || !chain.includes(i)), key) === "full")) return h;
   }
-  if (ctx.x && wording(toks) && full(toks, cats) && !full(toks, label)) return level(toks, { p: key.p });   // the record asks for its category and the answer is worded as another one
+  if (ctx.x) {
+    if (wording(toks) && full(toks, cats) && !full(toks, label)) return level(toks, { p: key.p });   // the record asks for its category and the answer is worded as another one
+    const i = toks.findIndex(t => t[1] && HEDGES.has(t[0]));
+    if (i >= 0 && level(toks.slice(0, i), key) !== "full") {            // "suspicious for adenocarcinoma" on a record that asks for "malignant": the diagnosis stands under the hedge
+      const end = Math.min(n, ...[...bounds].filter(j => j > i));
+      if (level(toks.slice(0, i).concat(toks.slice(end)), key) !== "full" && level(toks.filter(t => !HEDGES.has(t[0])), key) === "full") return level(toks, { p: key.p });
+    }
+  }
   return g;
 }
 /* dxmatch:end */

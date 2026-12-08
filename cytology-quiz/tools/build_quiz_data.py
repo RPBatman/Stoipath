@@ -713,12 +713,13 @@ def apply_overlay(cases):
 # of a diagnosis from a diagnosis: the record's own category there is skipped, another one is a different answer named first (tools/dxmatch.py: grade()).
 # A label is loose on purpose where a system words a category in several ways, and strict where a loose word would name two categories.
 _ND = [["nondiagnostic|unsatisfactory|inadequate|insufficient"]]
-_BEN = [["benign"]]
+_BEN = [["benign|negative for malignancy|negative"]]
 _ATY = [["atypical|atypia"]]
 _AUS = [["aus|undetermined significance"]]
 _SUS = [["suspicious malignancy|suspicion malignancy|sfm"]]       # "suspicious for a follicular neoplasm" is another category
 _MAL = [["malignant|positive for malignancy", "!suspicious|suspicion|suspect"]]
-_NEG = [["nfm|negative for malignancy"]]
+_NEG = [["nfm|negative for malignancy|negative|benign"]]
+_NEGP = [["negative for malignancy|negative"]]     # where "benign" belongs to another category ("Neoplastic: benign")
 LABELS = {
     "Bethesda (cervical)": {
         "Unsatisfactory for evaluation": _ND,
@@ -743,7 +744,7 @@ LABELS = {
         "IVB. SUMP": [["sump|uncertain malignant potential"]], "V. Suspicious for malignancy": _SUS, "VI. Malignant": _MAL,
     },
     "Paris": {
-        "Non-diagnostic": _ND, "Negative for HGUC (NHGUC)": [["nhguc|negative for hguc|negative for high grade urothelial carcinoma"]],
+        "Non-diagnostic": _ND, "Negative for HGUC (NHGUC)": [["nhguc|negative for hguc|negative for high grade urothelial carcinoma|negative for malignancy|negative"]],
         "Atypical urothelial cells (AUC)": [["auc|atypical urothelial"]], "Suspicious for HGUC (SHGUC)": [["shguc|suspicious for hguc|suspicious for high grade urothelial carcinoma"]],
         "HGUC": [["hguc|high grade urothelial carcinoma", "!suspicious|suspicion|negative|atypical|nhguc|shguc"]], "Other malignancies": [["other malignancies|other malignancy|other malignant"]],
     },
@@ -752,7 +753,7 @@ LABELS = {
         "Malignant (MAL)": [["mal|malignant|positive for malignancy", "!suspicious|suspicion|suspect|sfm"]],
     },
     "WHO pancreaticobiliary cytology": {
-        "Insufficient/inadequate/non-diagnostic": _ND, "Benign/negative for malignancy": [["benign|negative for malignancy"]], "Atypical": _ATY,
+        "Insufficient/inadequate/non-diagnostic": _ND, "Benign/negative for malignancy": [["benign|negative for malignancy|negative"]], "Atypical": _ATY,
         "Pancreaticobiliary neoplasm, low risk/grade (PaN-low)": [["pan low|panlow|low risk|neoplasm low grade"]],
         "Pancreaticobiliary neoplasm, high risk/grade (PaN-high)": [["pan high|panhigh|high risk|neoplasm high grade"]], "Suspicious for malignancy": _SUS, "Malignant": _MAL,
     },
@@ -760,11 +761,11 @@ LABELS = {
     "IAC Yokohama": {"Insufficient/inadequate": _ND, "Benign": _BEN, "Atypical": _ATY, "Suspicious of malignancy": _SUS, "Malignant": _MAL},
     "IAC Sydney": {"Inadequate/non-diagnostic": _ND, "Benign": _BEN, "Atypical": _ATY, "Suspicious": [["suspicious|suspicion|suspect"]], "Malignant": _MAL},
     "Papanicolaou Society (pancreaticobiliary)": {
-        "Nondiagnostic": _ND, "Negative (for malignancy)": _NEG, "Atypical": _ATY, "Neoplastic: benign": [["neoplastic benign|benign neoplasm"]], "Neoplastic: other": [["neoplastic other"]],
+        "Nondiagnostic": _ND, "Negative (for malignancy)": _NEGP, "Atypical": _ATY, "Neoplastic: benign": [["neoplastic benign|benign neoplasm"]], "Neoplastic: other": [["neoplastic other"]],
         "Suspicious (for malignancy)": _SUS, "Positive/malignant": [["malignant|positive for malignancy|positive", "!suspicious|suspicion|suspect"]],
     },
     "Papanicolaou Society (respiratory)": {
-        "Nondiagnostic": _ND, "Negative (for malignancy)": _NEG, "Atypical": _ATY, "Neoplastic (benign neoplasm or low-grade carcinoma)": [["neoplastic|benign neoplasm|low grade carcinoma", "!nonneoplastic"]],
+        "Nondiagnostic": _ND, "Negative (for malignancy)": _NEGP, "Atypical": _ATY, "Neoplastic (benign neoplasm or low-grade carcinoma)": [["neoplastic|benign neoplasm|low grade carcinoma", "!nonneoplastic"]],
         "Suspicious for malignancy": _SUS, "Positive for malignancy": _MAL,
     },
 }
@@ -791,18 +792,23 @@ def marking_tables(cases):
             seen.add(c["key_sig"])
             row = {"f": c["dx_keys"]["f"], "d": c["key_dx"], "cat": c.get("answer_category"), "x": c["cat_is_dx"]}
             rows.setdefault(site, []).append({k: v for k, v in row.items() if v})
+    for a, b in CAT_WORDING.items():                           # two systems worded alike share their sites: an anal Pap is marked against the cervical diagnoses too
+        if a in sites and b in sites:
+            sites[a] = sites[b] = sites[a] + [s for s in sites[b] if s not in sites[a]]
     return {"vocab": M.vocab_of([c["dx_keys"] for c in cases if c.get("dx_keys")]), "rows": rows, "sys": {k: sorted(v) for k, v in sites.items()},
             "labels": {k: v for k, v in label_rows().items() if k in sites}}
 
 
 def marking_ctx(c):
-    """The ctx argument of dxmatch.grade() for a record of an audited build."""
-    site, system = c.get("organ_system") or "", c.get("reporting_system")
+    """The ctx argument of dxmatch.grade() for a record of an audited build, as the page builds it from the case (quiz.html: markCtx()).
+    A record without a category question has no reporting system for the page, and none here."""
+    site, system = c.get("organ_system") or "", c.get("reporting_system") if c.get("answer_category") else None
     rows = list(MARK["rows"].get(site, []))
     for s in MARK["sys"].get(system, []):
         if s != site:
             rows += MARK["rows"].get(s, [])
-    return {"d": c.get("key_dx"), "cat": c.get("answer_category"), "accept": c.get("accept") or [], "x": c.get("cat_is_dx"), "rows": rows, "labels": MARK["labels"].get(system, [])}
+    return {"d": c.get("key_dx"), "cat": c.get("answer_category"), "accept": c.get("accept") or [], "x": c.get("cat_is_dx"), "rows": rows, "labels": MARK["labels"].get(system, []),
+            "also": [t for t in (c.get("answer_diagnosis"), c.get("source_wording")) if t and t != c.get("key_dx")]}
 
 
 def tidy_category(c):
@@ -1113,6 +1119,14 @@ def selftest():
     for a, want in (("V. Suspicious for malignancy: papillary thyroid carcinoma", "full"), ("VI. Malignant: papillary carcinoma", "full"), ("II. Benign: papillary carcinoma", "none"),
                     ("IV. Follicular neoplasm, papillary carcinoma", "none"), ("suspicious for papillary thyroid carcinoma", "full")):
         assert M.grade(a, ptc, thy) == want, (a, M.grade(a, ptc, thy))
+    # the context of a record: the sites of its system, nothing of a system the page does not know for it
+    MARK.update(vocab=[], rows={"Anal": [{"f": [["a"]]}], "Gynecologic": [{"f": [["g"]]}], "Lung": [{"f": [["l"]]}]}, sys={"Bethesda (anal)": ["Anal", "Gynecologic"]}, labels=label_rows())
+    rec = {"organ_system": "Anal", "reporting_system": "Bethesda (anal)", "answer_category": "HSIL", "key_dx": "HSIL", "answer_diagnosis": "HSIL (AIN 3)", "source_wording": "Anal HSIL"}
+    cx = marking_ctx(rec)
+    assert [r["f"] for r in cx["rows"]] == [[["a"]], [["g"]]] and len(cx["labels"]) == 7 and cx["also"] == ["HSIL (AIN 3)", "Anal HSIL"], cx
+    cx = marking_ctx({**rec, "answer_category": None})
+    assert [r["f"] for r in cx["rows"]] == [[["a"]]] and cx["labels"] == [], cx
+    MARK.update(vocab=[], rows={}, sys={}, labels={})
     print("selftest", "FAILED" if bad else "ok")
     return 1 if bad else 0
 
