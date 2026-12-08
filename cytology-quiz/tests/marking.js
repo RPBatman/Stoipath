@@ -1,0 +1,91 @@
+// How the page marks typed diagnoses: the rules of tools/dxmatch.py seen through the page, one case at a time, and the page's behaviour when the
+// marking tables of cases.js are missing or damaged.
+// Usage: (cd cytology-quiz && python3 -m http.server 8765 --bind 127.0.0.1 &) ; node tests/marking.js
+const { chromium } = require('playwright');
+const fs = require('fs');
+const { loadCases, unseal } = require('./lib.js');
+const ROOT = require('path').resolve(__dirname, '..'), URL = process.env.QUIZ_URL || 'http://127.0.0.1:8765/quiz.html';
+const SRC = fs.readFileSync(ROOT + '/cases.js', 'utf8'), W = loadCases(ROOT + '/cases.js');
+const HAVE = new Set(W.CASES.map(c => c.id));
+let fails = 0, checks = 0;
+const ok = (cond, what) => { checks++; if (!cond) { fails++; console.log('  FAIL: ' + what); } };
+
+// one case, one typed answer: the verdict ('full', 'partial', 'none'), whether the "not first" note is shown, and the page's errors
+// With `tail` (script appended to cases.js) the whole collection stays loaded, as it would be for a reader, and only the one case is offered.
+async function mark(browser, id, answer, tail) {
+  const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } }), page = await ctx.newPage(), errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  const only = tail == null ? `window.CASES = window.CASES.filter(c => c.id === ${JSON.stringify(id)});` : `for (const c of window.CASES) if (c.id !== ${JSON.stringify(id)}) c.typed = "other";`;
+  await page.route('**/cases.js', r => r.fulfill({ contentType: 'application/javascript', body: SRC + `\n{ ${only} }\n` + (tail || '') }));
+  await page.goto(URL);
+  if (tail != null) await page.check('#ckKeyOnly');
+  await page.selectOption('#selN', '0'); await page.click('#btnStart'); await page.waitForSelector('#txtDx:not([disabled])');
+  await page.fill('#txtDx', answer); await page.press('#txtDx', 'Enter');
+  await page.waitForTimeout(150);
+  const cls = await page.evaluate(() => { const v = document.querySelector('#typedVerdict .verdict'); return v ? v.className : ''; });
+  // the note stands with the reference answer: finish the case to see it
+  for (let i = 0; i < 6 && !(await page.locator('#revealBox').isVisible()); i++) {
+    if (await page.locator('#btnSkip').isVisible()) await page.click('#btnSkip'); else await page.keyboard.press('Enter');
+    await page.waitForTimeout(80);
+  }
+  const yours = await page.locator('#yourDx').innerText().catch(() => '');
+  await ctx.close();
+  return { g: /v-ok/.test(cls) ? 'full' : /v-part/.test(cls) ? 'partial' : /v-bad/.test(cls) ? 'none' : 'nothing shown', note: /not first/.test(yours), errs };
+}
+
+const RULES = [
+  // [case, answer, verdict, note that only the first diagnosis was marked]
+  // a denial that follows what it denies
+  ['bwisc-0146', 'HSIL', 'full', false], ['bwisc-0146', 'HSIL unlikely', 'none', false], ['bwisc-0146', 'HSIL not identified', 'none', false], ['bwisc-0146', 'HSIL cannot be excluded', 'none', false],
+  ['euroc-1917-02', 'small cell carcinoma ruled out', 'none', false], ['cj-03-13', 'T-cell lymphoma not identified', 'none', false], ['euroc-1751-01', 'Atypical cells, malignancy cannot be excluded', 'none', false],
+  // "negative" denies only as "negative for"
+  ['bwisc-0238', 'HPV-negative adenocarcinoma', 'full', false], ['cj-03-13', 'ALK-negative T-cell lymphoma', 'full', false], ['euroc-1751-01', 'Negative (for malignancy)', 'none', false],
+  // several diagnoses: the first counts, and the page says so
+  ['bwisc-0146', 'LSIL, HSIL', 'none', true], ['bwisc-0146', 'LSIL/HSIL', 'none', true], ['bwisc-0146', 'LSIL or HSIL', 'none', true], ['bwisc-0146', 'HSIL, LSIL', 'full', false],
+  ['bwisc-0146', 'low- and high-grade squamous intraepithelial lesion', 'none', true], ['bwisc-0134', 'low- and high-grade squamous intraepithelial lesion', 'full', false],
+  ['bwisc-0146', 'CIN 1-3', 'none', true], ['bwisc-0134', 'CIN 1-3', 'full', false], ['bwisc-0146', 'CIN 2-3', 'full', false], ['bwisc-0146', 'mild to severe dysplasia', 'partial', true],
+  ['basel-lung-11', 'small and non-small cell carcinoma', 'partial', true], ['euroc-1917-02', 'small and non-small cell carcinoma', 'full', false],
+  // a category in front: the record's own is skipped, another one is a different answer
+  ['pscotm-2002-02', 'V. Suspicious for malignancy: Papillary thyroid carcinoma', 'full', false], ['pscotm-2002-02', 'VI. Malignant: Papillary thyroid carcinoma', 'full', false],
+  ['pscotm-2002-02', 'II. Benign: Papillary thyroid carcinoma', 'none', true], ['bcc-ng14', 'IVA. Benign neoplasm: Schwannoma', 'full', false], ['bcc-ng14', 'VI. Malignant: Schwannoma', 'none', false],
+  ['bcc-ng14', 'benign schwannoma', 'full', false], ['euroc-1861-01', 'Squamous cell carcinoma: Well differentiated invasive squamous carcinoma', 'full', false],
+  ['cj-03-13', 'Suspicious for malignancy (SFM): T-cell lymphoma', 'none', true], ['cj-03-13', 'Malignant (MAL): T-cell lymphoma', 'full', false],
+  // a record that asks for its category: another category's wording, or the whole list of options, earns nothing
+  ['euroc-1751-01', 'Malignant', 'full', false], ['euroc-1751-01', 'Suspicious for malignancy', 'none', false],
+  ['euroc-1751-01', 'Nondiagnostic (ND), Negative for malignancy (NFM), Atypia of undetermined significance (AUS), Suspicious for malignancy (SFM), Malignant (MAL)', 'none', false],
+  ['euroc-1718-05', 'Insufficient/inadequate, Benign, Atypical, Suspicious of malignancy, Malignant', 'none', true],
+  // an anal Pap is marked against the cervical diagnoses too
+  ['bwisc-0301', 'AGC, HSIL', 'none', true], ['bwisc-0301', 'HSIL', 'full', false],
+  // letters as an input method writes them; words of the collection are not misspellings of each other
+  ['bwisc-0146', '\uff28\uff33\uff29\uff2c', 'full', false], ['bwisc-0146', '\uff2c\uff33\uff29\uff2c\uff0c HSIL', 'none', true], ['bwisc-0238', 'adenoma', 'none', false], ['bwisc-0146', 'LGSIL', 'none', false],
+];
+// cases.js without usable marking tables: the page still marks, keeps the spelling guard, and never throws
+const TABLES = [
+  ['no tables (an older build)', 'delete window.QUIZ_MARK;'], ['a number', 'window.QUIZ_MARK = 42;'], ['a string that does not unseal', 'window.QUIZ_MARK = "not sealed at all";'], ['null', 'window.QUIZ_MARK = null;'],
+  ['rows that are no keys', 'window.QUIZ_MARK = { vocab: ["adenoma"], rows: { Gynecologic: [{ f: ["lsil"] }, { f: [null] }, { f: [[1, 2]] }, 7, null, { d: "x" }] }, sys: { "Bethesda (cervical)": "Gynecologic" }, labels: { "Bethesda (cervical)": [{ f: [null] }, 3] } };'],
+  ['tables of the wrong shape', 'window.QUIZ_MARK = { vocab: "adenoma", rows: [1, 2], sys: 5, labels: "x" };'],
+];
+
+(async () => {
+  const browser = await chromium.launch();
+  console.log('1. the marking rules on the page');
+  for (const [id, a, want, note] of RULES) {
+    if (!HAVE.has(id)) { ok(false, `case ${id} is not in this build`); continue; }
+    const r = await mark(browser, id, a);
+    ok(r.g === want, `${id} "${a.slice(0, 70)}": ${r.g}, expected ${want}`);
+    ok(r.note === note, `${id} "${a.slice(0, 70)}": the note that only the first diagnosis was marked is ${r.note ? 'shown' : 'not shown'}`);
+    ok(!r.errs.length, `${id} "${a.slice(0, 40)}": page errors ${r.errs.join(' | ')}`);
+  }
+  console.log('2. cases.js without usable marking tables');
+  for (const [what, tail] of TABLES) {
+    let r = await mark(browser, 'bwisc-0238', 'adenoma', tail);
+    ok(r.g === 'none' && !r.errs.length, `${what}: "adenoma" on an adenocarcinoma is ${r.g} ${r.errs.join(' | ')}`);
+    r = await mark(browser, 'bwisc-0238', 'endocervical adenocarcinoma', tail);
+    ok(r.g === 'full' && !r.errs.length, `${what}: the right diagnosis is ${r.g} ${r.errs.join(' | ')}`);
+    r = await mark(browser, 'bwisc-0146', 'LSIL, HSIL', tail);
+    ok(r.g !== 'nothing shown' && !r.errs.length, `${what}: "LSIL, HSIL" is marked (${r.g}) without a page error ${r.errs.join(' | ')}`);
+  }
+  await browser.close();
+  console.log(`${checks} checks, ${fails} failed`);
+  process.exit(fails ? 1 : 0);
+})();

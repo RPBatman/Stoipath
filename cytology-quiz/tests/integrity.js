@@ -41,9 +41,18 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   const rec1 = (await ch(A))[wk].done[id1];
   ok(rec1 && rec1.tRes === 'none', 'tab A: case 1 stored with the wrong typed answer');
   await type(B, ref1);                                                    // B now knows the reference from A's screen
-  ok((await txt(B, '#caseNo')).includes('Case 2 of 20') && (await txt(B, '#caseMsg')).includes('another tab'), 'tab B is moved on instead of marking case 1 again: ' + await txt(B, '#caseNo'));
+  ok(await vis(B, '#takenBox') && !(await vis(B, '#caseBody')) && (await txt(B, '#takenMsg')).includes('answered in another tab'), 'tab B says case 1 was answered elsewhere instead of marking it again');
   st = await ch(B);
   ok(st[wk].done[id1].t === rec1.t && st[wk].done[id1].pts === rec1.pts, 'the stored result of case 1 is untouched');
+  ok(!Object.keys(st[wk].open).length, 'the notice opens no case: ' + Object.keys(st[wk].open));
+  // a resident who types on the notice without reading it: the letters do nothing, Enter opens case 2 with an empty box and nothing answered
+  await B.keyboard.type('adenocarcinoma');
+  st = await ch(B);
+  ok(await vis(B, '#takenBox') && !Object.keys(st[wk].open).length, 'typing on the notice does not go on: ' + Object.keys(st[wk].open));
+  await B.keyboard.press('Enter');
+  st = await ch(B); const idB2 = st[wk].ids[1];
+  ok((await txt(B, '#caseNo')).includes('Case 2 of 20') && (await B.inputValue('#txtDx')) === '' && st[wk].open[idB2] && !st[wk].open[idB2].tRes,
+     'Enter on the notice opens case 2 with an empty box and no typed answer stored: ' + JSON.stringify(st[wk].open[idB2]) + ' box ' + JSON.stringify(await B.inputValue('#txtDx')));
   // a typed answer recorded in one tab stands in the other
   const id2 = nextId(st), ref2 = unseal(byId[id2]).answer_diagnosis;
   await A.click('#btnNext'); await A.waitForFunction(() => document.querySelector('#caseNo').textContent.includes('Case 2 of 20'));
@@ -61,8 +70,25 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   ok((await txt(C, '#caseNo')).includes('Case 3 of 20'), 'a new tab resumes at case 3');
   await A.click('#btnNext').catch(() => {}); await A.waitForFunction(() => document.querySelector('#caseNo').textContent.includes('Case 3 of 20'));
   await type(A, 'zzzz qqqq'); await finish(A);
-  await C.waitForFunction(() => document.querySelector('#caseNo').textContent.includes('Case 4 of 20'), null, { timeout: 5000 }).catch(() => {});
-  ok((await txt(C, '#caseNo')).includes('Case 4 of 20') && (await txt(C, '#caseMsg')).includes('another tab'), 'a listening tab moves to case 4 when case 3 is finished elsewhere');
+  // a listening tab shows a notice and opens nothing by itself: the next case's clock starts when the resident goes on
+  await C.waitForSelector('#takenBox:not(.hidden)', { timeout: 5000 }).catch(() => {});
+  ok(await vis(C, '#takenBox') && (await txt(C, '#caseNo')).includes('Case 3 of 20'), 'a listening tab says so when case 3 is finished elsewhere, and stays put');
+  await C.waitForTimeout(1500);
+  st = await ch(C); const id4 = nextId(st);
+  ok(!st[wk].open[id4], 'case 4 has no clock while the notice is up');
+  const t4 = Date.now(); await C.keyboard.press('ArrowRight');
+  st = await ch(C);
+  ok((await txt(C, '#caseNo')).includes('Case 4 of 20') && st[wk].open[id4] && st[wk].open[id4].t0 >= t4, 'the arrow key goes on, and case 4\'s clock starts then');
+  // a write from another tab that does not finish the case in front leaves it, and its clock, alone
+  await C.waitForTimeout(1200);
+  await A.click('#btnNext'); await A.waitForFunction(() => document.querySelector('#caseNo').textContent.includes('Case 4 of 20'));
+  await C.waitForTimeout(300);
+  ok(!(await vis(C, '#takenBox')) && (await txt(C, '#caseNo')).includes('Case 4 of 20') && (await ch(C))[wk].open[id4].t0 >= t4, 'tab C stays on case 4 while A only opens it');
+  await finish(A); await C.waitForSelector('#takenBox:not(.hidden)', { timeout: 5000 }).catch(() => {});
+  st = await ch(C);
+  ok(await vis(C, '#takenBox') && st[wk].done[id4].secs >= 1, 'case 4 finished in A is timed from its first opening in C, notice up in C: ' + st[wk].done[id4].secs + ' s');
+  await C.click('#btnTaken');
+  ok((await txt(C, '#caseNo')).includes('Case 5 of 20') && await vis(C, '#caseBody') && !(await vis(C, '#takenBox')), 'the Continue button goes on from the notice too: ' + await txt(C, '#caseNo'));
   ok(!eA.length && !eB.length, 'no page errors: ' + eA.concat(eB).join(' | '));
 
   console.log('2. attempts of two tabs are merged, and an erased history stays erased');
@@ -72,11 +98,12 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
     for (let i = 0; i < k; i++) { await finish(p); if (i < k - 1) await p.click('#btnNext'); } };
   await practise(P1, 2); await practise(P2, 1);
   ok((await att(P1)).length === before + 3, `three more attempts stored, none lost: ${(await att(P1)).length} (was ${before})`);
+  ok(!(await vis(P1, '#takenBox')) && await vis(P1, '#revealBox'), 'practice in a listening tab is not interrupted by another tab\'s answers');
   await P1.click('#btnStats'); await P1.click('#btnReset'); await P1.click('#btnReset');
   ok((await att(P1)).length === 0, 'erased');
   await P2.click('#btnNext'); await finish(P2);
   ok((await att(P2)).length === 1, 'a tab that was open during the erase adds its new attempt only: ' + (await att(P2)).length);
-  ok(Object.keys((await ch(P2))[wk].done).length === 3, 'the challenge results survive the erase');
+  ok(Object.keys((await ch(P2))[wk].done).length === 4, 'the challenge results survive the erase');
 
   console.log('3. this week\'s unanswered challenge cases cannot be opened from the results page');
   st = await ch(P1); const idP = nextId(st), free = W.CASES.find(c => c.typed === 'key' && !st[wk].ids.includes(c.id));
@@ -90,7 +117,7 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   await P1.click('#btnRetryMissed'); await P1.waitForSelector('#vCase:not(.hidden)'); await finish(P1);
   ok((await att(P1)).filter(a => a.id === idP).length === 1, 'the pending case was not opened in practice');
   await P1.click('#btnHome');
-  ok((await txt(P1, '#matchCount')).startsWith(`${W.CASES.length - 17} matching`), 'the 17 unanswered challenge cases are out of the practice pool: ' + await txt(P1, '#matchCount'));
+  ok((await txt(P1, '#matchCount')).startsWith(`${W.CASES.length - 16} matching`), 'the 16 unanswered challenge cases are out of the practice pool: ' + await txt(P1, '#matchCount'));
 
   console.log('4. skipping the rest keeps the points of the typed diagnosis');
   await ctx.close(); ctx = await browser.newContext();
@@ -137,6 +164,12 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   ok(row('Old Copy')[1] === '–' && row('Old Copy')[7].includes('other case set'), 'a line about other cases is shown without a rank');
   ok(row('Hal')[7].includes('not saved') && row('Hal')[1] === '6', 'a line from a browser that kept nothing is ranked and marked: ' + row('Hal').join(' | '));
   ok((await txt(p, '#lbMsg')).includes('1 line not recognised') && (await txt(p, '#lbMsg')).includes('2 repeated lines'), 'the note counts what was left out: ' + await txt(p, '#lbMsg'));
+  // a name may contain the words "weekly challenge"; a garbled second result on a line is still reported
+  const fan = L('weekly challenge fan', 40, 20, '10:00');
+  await p.fill('#lbIn', fan); await p.click('#btnBoard');
+  ok((await txt(p, '#lbMsg')) === '1 result', 'a name with "weekly challenge" in it is not a lost line: ' + await txt(p, '#lbMsg'));
+  await p.fill('#lbIn', fan + ' ' + `Cytology weekly challenge ${w} | Jo | 4O/64 points`); await p.click('#btnBoard');
+  ok((await txt(p, '#lbMsg')) === '1 result, 1 line not recognised', 'a garbled second result after it is still reported: ' + await txt(p, '#lbMsg'));
 
   console.log('6. earlier weeks');
   st = await ch(p); const cur = week(st), d1 = Object.values(st[cur].done)[0];
@@ -164,10 +197,34 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   ok(minusOther.join() === base.join(), 'removing a case outside the set leaves the set as it is');
   const minusOne = await setOf(`window.CASES = window.CASES.filter(c => c.id !== ${JSON.stringify(base[7])});`);
   ok(minusOne.length === 20 && base.filter(id => minusOne.includes(id)).length === 19, 'removing a case of the set replaces that one case only');
-  // someone who has begun keeps the set even then
-  ctx = await browser.newContext(); p = await ctx.newPage(); await p.goto(URL); await startCh(p); await finish(p);
-  await serve(p, `window.CASES = window.CASES.filter(c => c.id !== ${JSON.stringify(base[7])});`); await p.reload();
-  ok((await txt(p, '#chText')).includes('done 1 of 19'), 'a begun set shrinks by a removed case and takes no new one: ' + (await txt(p, '#chText')).slice(-30));
+  // someone who has begun keeps the set even then, also with an earlier week stored (the usual state from the second week on)
+  for (const earlier of [null, { '2000-W01': { done: {}, open: {} } }]) {
+    ctx = await browser.newContext(); p = await ctx.newPage(); await p.goto(URL);
+    if (earlier) { await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [LSC, earlier]); await p.reload(); }
+    await startCh(p);
+    const pin = await ch(p);
+    ok(Array.isArray(pin[week(pin)].ids) && pin[week(pin)].ids.join() === base.join(), `the set is stored on the first start (${earlier ? 'earlier week stored' : 'empty storage'})`);
+    await finish(p);
+    await serve(p, `window.CASES = window.CASES.filter(c => c.id !== ${JSON.stringify(base[7])});`); await p.reload();
+    ok((await txt(p, '#chText')).includes('done 1 of 19'), `a begun set shrinks by a removed case and takes no new one (${earlier ? 'earlier week stored' : 'empty storage'}): ` + (await txt(p, '#chText')).slice(-30));
+    await ctx.close();
+  }
+
+  console.log('9. the last case answered in another tab, on a phone');
+  ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const small = `window.CASES = window.CASES.filter(c => c.typed === 'key').slice(0, 20);`;      // 20 cases make a set of 5
+  A = await ctx.newPage(); B = await ctx.newPage(); const e9 = [errsOf(A), errsOf(B)];
+  await serve(A, small); await serve(B, small); await A.goto(URL); await B.goto(URL);
+  await startCh(A); for (let i = 0; i < 4; i++) { await finish(A); await A.click('#btnNext'); }
+  await startCh(B);
+  ok((await txt(B, '#caseNo')).includes('Case 5 of 5') && (await txt(A, '#caseNo')).includes('Case 5 of 5'), 'both tabs on the last case');
+  await finish(A); await B.waitForSelector('#takenBox:not(.hidden)', { timeout: 5000 }).catch(() => {});
+  ok(await vis(B, '#takenBox') && (await txt(B, '#takenMsg')).includes('last case') && (await txt(B, '#btnTaken')).startsWith('See the result'), 'the notice says the challenge is complete: ' + await txt(B, '#takenMsg'));
+  const box9 = await B.locator('#takenBox').boundingBox(), wide = await B.evaluate(() => document.documentElement.scrollWidth);
+  ok(box9 && box9.x >= 0 && box9.x + box9.width <= 390 && box9.y < 844 && wide <= 390, 'the notice fits the phone screen: ' + JSON.stringify(box9) + ' scroll width ' + wide);
+  await B.locator('#btnTaken').tap();
+  ok(await vis(B, '#vStats') && (await txt(B, '#statsTitle')).includes('Weekly challenge') && (await txt(B, '#statsTitle')).includes('5 cases'), 'and goes to the result: ' + await txt(B, '#statsTitle'));
+  ok(!e9.flat().length, 'no page errors: ' + e9.flat().join(' | '));
   await ctx.close();
 
   console.log(`${n} checks, ${fails} failed`);

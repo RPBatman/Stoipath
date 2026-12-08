@@ -18,6 +18,9 @@
   "lpath-0029": {"set": {"answer_diagnosis": "Monosodium urate crystals (gout)", "organ_system": "Soft tissue / bone", "specimen": "Synovial fluid (polarised light)"}},
   "euroc-1843-25": {"set": {"answer_diagnosis": "Gardnerella vaginalis (clue cells; shift in flora suggestive of bacterial vaginosis)"}},
   "euroc-1843-26": {"set": {"answer_diagnosis": "Gardnerella vaginalis (clue cells; shift in flora suggestive of bacterial vaginosis)"}},
-  "euroc-1843-29": {"set": {"answer_diagnosis": "Leptothrix"}}
+  "euroc-1843-29": {"set": {"answer_diagnosis": "Leptothrix"}},
+  "pscotm-2026-10": {"choices": [{"q": 0, "drop": true}], "note_add": "Question 1 asks only the WHO lung category (keyed Benign), which the page asks itself; left out."},
+  "cj-20-22": {"dx_q": 1, "note": "Milan category IVA -> IVB SUMP and Q1 key C -> D (non-specific cellular oncocytic papillaroid cystic aspirate; excision showed carcinoma); WHO 5th name intraductal carcinoma; restored source Q2 (histology). Q2 is keyed by the record's diagnosis, so it is the diagnosis question (asked before the reference), not a follow-up; the review's form left its default 'no diagnosis question'."},
+  "pscotm-2026-02": {"choices": [{"q": 1, "drop": true}], "note_add": "Question 2 asks only the WHO pancreaticobiliary category (keyed Malignant), which the page asks itself; left out."}
  }
 }

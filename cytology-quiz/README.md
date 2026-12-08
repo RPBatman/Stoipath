@@ -64,27 +64,45 @@ once they have been put to you and committed.
 
 How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same code):
 
-- **One diagnosis.** Of several joined by "vs", "or", ";", "?" or "/", the first counts. The same holds for
-  "LSIL, HSIL", "LSIL and HSIL" or "LSIL (HSIL)": the page knows the other diagnoses of the same site and marks the one
-  named first. After the reference appears it says so when this happened.
-- **A risk tier in front is not a second diagnosis**: "Malignant: adenocarcinoma" or "benign phyllodes tumour" is marked on
-  the diagnosis. Where the tier is what the case asks for (a "Benign" or "HSIL" record), another tier in front counts.
-- **Denials are read**: "no malignant cells", "negative for malignancy and dysplasia", "r/o lymphoma" do not assert what
-  they deny.
-- **Spelling**: case, accents, plurals and British or American spelling do not matter. One slip is forgiven in words of
-  7 letters or more (two from 14), but never when what was typed is itself a term of the collection: "adenoma" is not
-  read as "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as "unsatisfactory", "typical" not as "atypical".
+- **One diagnosis.** Of several, the first counts, whether they are joined by "vs", "or", ";", "?" or "/", written one
+  after the other ("LSIL, HSIL", "LSIL and HSIL", "LSIL (HSIL)") or share their noun ("low- and high-grade squamous
+  intraepithelial lesion", "CIN 1-3", "small and non-small cell carcinoma"). The page knows the other diagnoses of the
+  same site and reporting system. After the reference appears it says so when the right diagnosis was in the answer
+  but not first.
+- **A category in front of the diagnosis.** The case's own category (or one it also accepts) is skipped:
+  "V. Suspicious for malignancy: papillary thyroid carcinoma" is marked on the carcinoma. Another category of the same
+  reporting system, set off by punctuation, is a different answer named first: "II. Benign: papillary thyroid
+  carcinoma" earns nothing, and neither does the pasted list of all categories. A loose risk word directly in front of
+  a specific diagnosis ("benign phyllodes tumour") is read as part of it. Where the category is what the case asks for
+  (a "Malignant" or "HSIL" record), an answer worded as another category earns no full credit.
+- **Denials are read**, before or after what they deny: "no malignant cells", "negative for malignancy and dysplasia",
+  "r/o lymphoma", "HSIL unlikely", "lymphoma not identified" and "malignancy cannot be excluded" assert nothing.
+  "Negative" denies only as "negative for": "HPV-negative squamous cell carcinoma" is a carcinoma.
+- **Spelling**: case, accents, plurals, full-width letters and British or American spelling do not matter. One slip is
+  forgiven in words of 7 letters or more (two from 14), but never when what was typed is itself a term of the
+  collection: "adenoma" is not read as "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as
+  "unsatisfactory", "typical" not as "atypical".
 
-On the 3,066 keyed cases: every reference diagnosis earns full credit under these rules; of 400 sampled answers that put
-another diagnosis of the same site in front of the right one, 392 lose full credit whatever the separator; and 19 of
-4,656 reference texts (all of them a source's own wording that opens with another finding) are marked down.
+Measured on the 3,066 keyed cases (1,339 distinct answer keys):
+
+- every reference diagnosis earns full credit;
+- of 400 sampled answers that put another diagnosis of the same site in front of the right one, 390 lose full credit
+  whatever the separator, and with the right one in front 384 keep it;
+- the case's own category in front of the reference diagnosis keeps full credit in all 988 keys that have a category,
+  and another category of the system in front loses it in 96% (6,303 of 6,557 combinations);
+- 21 of 4,656 reference texts are marked down, all of them a source's own wording that opens with another finding.
+
+The marking is a set of rules over answer keys, not a reader. It errs on unusual wording in both directions, a misspelt
+rival diagnosis is not recognised as one, and a diagnosis of another organ in front of the right one is ignored. In
+practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot.
 
 ### Weekly challenge and leaderboard
 
 Each ISO week the page picks the same 20 cases for everyone who opens the same build (fewer in a small collection).
 One attempt per case, the clock of a case starts when it first opens, nothing is self-marked, and the source of a
 case is not shown until it has been answered. The week's cases stay out of practice sets and cannot be opened from the
-results page until you have done them. A case answered in one tab is not offered again in another. Once you have begun,
+results page until you have done them. A case answered in one tab is not offered again in another: a second tab that
+had it open says so, and its next case (and that case's clock) opens only when you click Continue there. Once you have begun,
 your set stays the same for the week even if the collection is rebuilt, and the result of an earlier week can still be
 shown from the challenge card.
 
@@ -139,9 +157,10 @@ python3 -I tools/package_bundle.py out --sources wisc_paris,wisc_milan   # a sub
 ```
 
 `package_bundle.py`, `make_demo.py` and `tests/build_noaudit.py` write only into a folder that is absent, empty, or an
-earlier output of the same tool (it carries a `.quiz_output` marker). Any other folder, the project folder and its
-`data/`, `img/`, `tools/`, `audit/` and `tests/` are refused before anything is changed. The zip holds exactly the files
-of that run.
+earlier output of the same tool (it carries a `.quiz_output` marker). Any other folder is refused before anything is
+changed: the project folder, its parents, its `data/`, `img/`, `tools/`, `audit/`, `tests/` and `docs/`, hidden folders
+such as `.cache/`, and the output of another of these tools. A run that is interrupted leaves a folder the same tool
+accepts again. The zip holds exactly the files of that run.
 
 The record format is defined in [SCHEMA.md](SCHEMA.md).
 
@@ -151,9 +170,10 @@ The record format is defined in [SCHEMA.md](SCHEMA.md).
 - applies the audit: which pictures may be shown before the answer, cytology panels cut from mixed figures, corrected
   fields, withheld history sentences, excluded records, answer keys for typed diagnoses;
 - decides which source question is the diagnosis question, leaves out a source question that only repeats the category
-  question, removes the source's own option letters, and keeps a repeated question once;
-- writes the marking tables for typed answers (the vocabulary of all answer keys and, per site, the other diagnoses),
-  scrambled like the answers;
+  question (one that asks for more than the category, such as endocervical or endometrial among atypical glandular
+  cells, is kept), removes the source's own option letters, and keeps a repeated question once;
+- writes the marking tables for typed answers (the vocabulary of all answer keys, the other diagnoses per site, the
+  sites that share a reporting system, and the categories of each system), scrambled like the answers;
 - gives every picture a meaningless name under `img/` and scrambles the answer half of each case;
 - moves cases with no copyable picture into the link-only list.
 
@@ -167,6 +187,7 @@ build still runs and those records keep their scraped text.
 (python3 -m http.server 8765 --bind 127.0.0.1 &)                 # in cytology-quiz/
 node tests/flow.js                                               # each kind of case, the weekly challenge, the leaderboard
 node tests/integrity.js                                          # two tabs, skip, storage refused, leaderboard input, a rebuilt collection
+node tests/marking.js                                            # the marking rules on the page, and cases.js without usable marking tables
 node tests/soak.js 300 7                                         # random walk over 300 cases with invariants checked
 (cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build
 python3 -I tools/audit_dxkeys.py --parity                        # the page marks typed answers exactly as tools/dxmatch.py

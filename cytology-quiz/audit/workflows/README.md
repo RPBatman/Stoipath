@@ -16,8 +16,11 @@ The prompts in them are the instructions the reviewers worked from.
 | `cyto-dx-key-collisions.js` | keys that also accept another diagnosis at the same site | strongest |
 | `cyto-quiz-code-review.js` | review of the quiz page and build tools, each finding re-checked by a second agent | session default |
 | `cyto-quiz-tool-fixes.js` | fixes to the build and packaging tools for the review's findings, each fix re-checked by a second agent | fast and strongest (fixes), strongest (checks) |
+| `cyto-quiz-fix-review.js` | review of those fixes (marking of typed answers, page, build), each finding re-checked by a second agent | strongest |
+| `cyto-quiz-fix-round2.js` | fixes to the page and the build for that review's findings, each fix checked by a second agent and repaired | strongest |
 
 Work lists come from `tools/audit_prepass.py`, `audit_shards.py`, `audit_stage2.py`, `audit_panels.py`, `audit_factcheck.py`
 and `audit_dxkeys.py`; agents validate their own result files with `tools/audit_check_result.py`; `tools/audit_apply.py`
 turns the results into `audit/overlay.json`. Work lists and result files live in `.cache/audit/` (not in git: they quote source text).
-The scripts name the folder `/home/user/Stoipath/cytology-quiz`; change `ROOT` when the project lives elsewhere.
+The scripts name the folder `/home/user/Stoipath/cytology-quiz`; change `ROOT` when the project lives elsewhere. The two
+fix scripts of the last round read their findings from files under `/tmp/cytoquiz-scratch/ver/` (the result of the review before them).

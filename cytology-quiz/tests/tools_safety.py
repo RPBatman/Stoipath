@@ -5,6 +5,7 @@ Refusals are tried in a stub copy of the tools (so a fault cannot touch the real
 tools and write only into a temporary folder. Prints one line per check, exits 1 on any failure.
 Usage: python3 -I tests/tools_safety.py
 """
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -109,6 +110,75 @@ def stub_refusals(tmp):
     put(os.path.join(tmp, "mk", "cases.js"))
     put(os.path.join(tmp, "mk", ".quiz_output", "notes.txt"))
     refused(tmp, "build_noaudit folder whose marker is a folder", tools["build_noaudit"] + [os.path.join(tmp, "mk")], proj, tmp)
+    # one case per folder guard that no other guard refuses (each fails if its guard is removed)
+    nb = os.path.join(tmp, "nb")      # package_bundle also writes cases.js and quiz.html: only the marker says whose folder this is
+    for f in ("cases.js", "quiz.html", os.path.join("img", "0123456789ab.jpg")):
+        put(os.path.join(nb, f))
+    put(os.path.join(nb, ".quiz_output"), "build_noaudit\n")
+    refused(tmp, "package_bundle into an output of build_noaudit", tools["package_bundle"] + [nb], proj, tmp)
+    os.makedirs(os.path.join(proj, ".cache"))
+    refused(tmp, "build_noaudit into the project's empty .cache/", tools["build_noaudit"] + [".cache"], proj, tmp)
+    put(os.path.join(proj, "docs", "cases.js"))
+    refused(tmp, "build_noaudit into the project's docs/ holding only a cases.js", tools["build_noaudit"] + ["docs"], proj, tmp)
+
+
+def load_outdir(tmp):
+    """The stub's copy of tools/_outdir.py, for checks that call it directly."""
+    spec = importlib.util.spec_from_file_location("stub_outdir", os.path.join(tmp, "proj", "tools", "_outdir.py"))
+    od = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(od)
+    return od
+
+
+def exit_code(fn):
+    """None if fn() returns, else the code it exits with (refuse() prints its message to stderr: silenced here)."""
+    err, sys.stderr = sys.stderr, open(os.devnull, "w")
+    try:
+        fn()
+        return None
+    except SystemExit as e:
+        return e.code
+    finally:
+        sys.stderr.close()
+        sys.stderr = err
+
+
+def direct_checks(tmp):
+    """Checks that no run of a tool can reach: a project inside the output folder, and a clear() stopped half-way."""
+    od = load_outdir(tmp)
+    names = {"quiz.html", "cases.js", "SOURCES.md", "AUDIT.md"}       # package_bundle's
+    # a parent of the project that would pass every other check: the project is its img/ (its files named like pictures)
+    par = os.path.join(tmp, "par")
+    for f in ("cases.js", os.path.join("img", "0123456789ab.jpg")):
+        put(os.path.join(par, f))
+    put(os.path.join(par, ".quiz_output"), "build_noaudit\n")
+    before = listing(par)
+    check(exit_code(lambda: od.claim(par, "build_noaudit", {"cases.js", "quiz.html"}, os.path.join(par, "img"))) == 2 and listing(par) == before,
+          "refused: a folder that holds the project")
+    # clear() stopped after any number of removals leaves a folder the same tool accepts again
+    bad = []
+    for n in range(8):
+        out = os.path.join(tmp, f"stop{n}")
+        od.clear(out, "package_bundle", names)
+        for f in names | {os.path.join("img", "0123456789ab.jpg")}:
+            put(os.path.join(out, f))
+        done, remove = [0], os.remove
+
+        def stopping(path):
+            if done[0] == n:
+                raise KeyboardInterrupt
+            done[0] += 1
+            remove(path)
+        os.remove = stopping
+        try:
+            od.clear(out, "package_bundle", names)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            os.remove = remove
+        if exit_code(lambda: od.claim(out, "package_bundle", names, os.path.join(tmp, "proj"))) is not None:
+            bad.append(f"{n}: {sorted(os.listdir(out))}")
+    check(not bad, "a clear() stopped half-way leaves a folder the tool accepts again" + (f" (refused after {'; '.join(bad)})" if bad else ""))
 
 
 def real_runs(tmp):
@@ -157,6 +227,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="tools_safety_")
     try:
         stub_refusals(tmp)
+        direct_checks(tmp)
         real_runs(tmp)
         demo_run(tmp)
     finally:

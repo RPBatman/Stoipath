@@ -35,7 +35,7 @@ AUDIT = os.path.join(HERE, "audit")
 SOURCES = sorted(d for d in os.listdir(DATA) if os.path.exists(os.path.join(DATA, d, "cases.jsonl"))) if os.path.isdir(DATA) else []
 NULLISH = {"", "none", "null", "n/a", "unknown"}
 WARN = []
-MARK = {"vocab": [], "rows": {}}     # what the marking of a typed diagnosis needs besides a record's own key; filled by build()
+MARK = {"vocab": [], "rows": {}, "sys": {}, "labels": {}}     # what the marking of a typed diagnosis needs besides a record's own key; filled by build()
 
 # Option lists per reporting system, in reporting order. A record's category must be one of these to get a category question.
 ORDER = {
@@ -385,7 +385,19 @@ def _near(a, b):
     return any(t[:i] + t[i + 1:] == s for i in range(len(t)))
 
 
-TITLE_HINTS = {"bac-2026-03"}      # titles that point at the answer in other words (a joint aspirate "following total hip replacement": metallosis)
+# titles that point at the answer in other words: shown only with the answer
+TITLE_HINTS = {
+    "bac-2026-03",                                          # a joint aspirate "following total hip replacement": metallosis
+    "bac-2026-02", "bac-2023-08",                           # "showing a common malignancy", "an unusual variant of a common malignancy"
+    "cj-17-23", "lpath-0043", "lpath-0045", "lpath-0107",   # "Rare infection ...", "Fungi", "Microorganisms": the kind of answer (the lpath rows are
+                                                            # listed only while no case shares their page, but the rule holds for them too)
+    "sgcq-cotm-2020-05", "sgcq-cotm-2021-03",               # "A tricky pleural fluid" (macrophages, not signet-ring cells), "Odd cells in the urine" (a contaminant)
+    "sgcq-cotm-2021-05", "bac-2024-06",                     # "Strange finding in a BAL" (corpora amylacea), "Unusual finding in a suspected haematoma":
+                                                            # each says the answer is a mimic or curiosity, not the expected lesion
+    "sgcq-cotm-2020-06", "sgcq-cotm-2020-07",               # "A ghastly neck lump" (ghost cells: pilomatrixoma), "A groovy ... lesion" (grooved nuclei: LCH)
+    "sgcq-cotm-2020-10", "sgcq-cotm-2021-02",               # "A spindly neck lump" (nodular fasciitis), "A spine-tingling mass" (ependymoma)
+    "sgcq-cotm-2021-07",                                    # "Marbles in the abdomen": many small round nodules (desmoplastic small round cell tumour)
+}
 
 
 def link_row(r):
@@ -523,12 +535,23 @@ def _q_sig(q):
     return _plain(q.get("question") or ""), tuple(_plain(x) for x in q["options"])
 
 
+def _key_follows(c, q):
+    """Does the key of a question built from a flat option list still name the record's answer? Not when it was keyed by a diagnosis
+    the audit replaced: that question asks something else (iac-cq19 keyed the mimic chondrosarcoma; the diagnosis is chordoma). A key that
+    is only a word of the new diagnosis does not count (jhu-63 asks the primary site, "Lung", of a metastatic lung adenocarcinoma)."""
+    if not c.get("source_wording"):
+        return True
+    groups = [g for g in ([c.get("answer_diagnosis")], [a.strip() for a in str(c.get("answer_category") or "").split(" / ")]) if any(g)]
+    idx, _, kind = match_options_how(q["options"], groups, c.get("reporting_system"))
+    return kind in (1, 2, 3) and sorted(LET[i] for i in idx) == sorted(q["answer"])
+
+
 def fix_choices(c, o, t):
     """Apply the audit's repairs to the source's questions. Positions count the scraped questions, then the restored ones, before any are dropped.
 
-    The diagnosis question is the overlay's dx_q. A record the audit reviewed (its entry carries the review's note) and gave no dx_q was ruled
-    to have none. An unreviewed record whose one question was built from a flat list of options keyed by its answer fields has that question
-    as its diagnosis question (a mere repeat of the category question is removed later, by category_repeats())."""
+    The diagnosis question is the overlay's dx_q (-1: the audit ruled there is none). A record without that ruling (a review that did not work
+    on its questions writes none) whose one question was built from a flat list of options keyed by its answer fields, as the audit left them
+    (_key_follows), has that question as its diagnosis question (a mere repeat of the category question is removed later, by category_repeats())."""
     qs = list(c.get("choices") or [])
     n_scraped = len(qs)
     for q in t.get("add_choices", []):
@@ -555,13 +578,8 @@ def fix_choices(c, o, t):
             WARN.append(f"{c['id']}: question {i + 1} key {q['answer']} does not fit its {len(q['options'])} options; left out")
             q = None
         qs[i] = q
-    c["dx_q_ruled"] = "dx_q" in o or bool(o.get("note"))
-    if "dx_q" in o:
-        dx_q = o["dx_q"]
-    elif o.get("note"):
-        dx_q = -1                              # reviewed: the audit found no diagnosis question
-    else:
-        dx_q = 0 if c.get("flat_q") and n_scraped == 1 else -1
+    c["dx_q_ruled"] = "dx_q" in o            # a note alone is no ruling: it may be about the answer's wording only (basel-urine-49)
+    dx_q = o["dx_q"] if "dx_q" in o else 0 if c.get("flat_q") and n_scraped == 1 and qs[0] and _key_follows(c, qs[0]) else -1
     dxq = qs[dx_q] if 0 <= dx_q < len(qs) else None
     keep, first = [], {}                       # the same question twice (a restored copy of a scraped one, or a source that repeats it) is kept once
     for q in qs:
@@ -585,7 +603,8 @@ CAT_WORDS = set(re.findall(r"[a-z0-9]+", " ".join(x for v in ORDER.values() for 
     "a an the of or for by in with and cells cell lesion intraepithelial undetermined undertermined uncertain significance potential "
     "squamous glandular endocervical endometrial urothelial salivary gland grade low high carcinoma neoplasm neoplastic negative positive "
     "malignancy malignancies malignant primary metastatic other cannot exclude situ shed woman aged 45 older ascus asc us h aec aemc adc scc "
-    "lgun nhguc shguc hguc auc sump aus nd nfm sfm mal nilm lsil hsil ais agc agus i ii iii iv iva ivb v vi".split())
+    "lgun nhguc shguc hguc auc sump aus nd nfm sfm mal nilm lsil hsil ais agc agus i ii iii iv iva ivb v vi "
+    "favor favour not otherwise specified nos".split())     # "Atypical glandular cells, favor neoplastic" / "..., not otherwise specified" (pscotm-2025-06)
 
 
 CAT_WORDING = {"Bethesda (anal)": "Bethesda (cervical)"}    # a system whose options are worded as in another (anal cytology uses the cervical terms)
@@ -599,7 +618,8 @@ def category_option(system, opt):
 
 def category_repeats(c):
     """Leave out a source question that only repeats the page's category question: (nearly) every option names a category of the record's
-    reporting system, at least three different ones, and the keyed options name the record's category (or one it also accepts). A question of
+    reporting system, at least three different ones, and the keyed options name the record's category (or one it also accepts). A question whose
+    key is one of several options of the same category asks something finer (endocervical or endometrial AGC: bwisc-st09) and stays. A question of
     that kind in a record that gets no category question is the diagnosis-stage question instead, unless the audit ruled on it.
     Returns the questions left out."""
     system, cat = c.get("reporting_system"), c.get("answer_category")
@@ -613,7 +633,8 @@ def category_repeats(c):
         canon = [category_option(rules, x) for x in q["options"]]
         is_cat = sum(x is not None for x in canon) >= max(3, 0.8 * len(canon)) and len(set(canon) - {None}) >= 3
         keyed = {canon[LET.index(a)] for a in q["answer"]} if is_cat else set()
-        if is_cat and cat and cat in keyed and keyed <= {cat, *(c.get("accept") or [])}:
+        finer = any(x in keyed and LET[j] not in q["answer"] for j, x in enumerate(canon))
+        if is_cat and not finer and cat and cat in keyed and keyed <= {cat, *(c.get("accept") or [])}:
             gone.append(q)
             continue
         if is_cat and not cat and dxq is None and not c.get("dx_q_ruled"):
@@ -688,21 +709,100 @@ def apply_overlay(cases):
     return out, held
 
 
+# The categories of each reporting system as answer keys (the syntax of audit/dx_keys.json). The marking uses them to tell a category typed in front
+# of a diagnosis from a diagnosis: the record's own category there is skipped, another one is a different answer named first (tools/dxmatch.py: grade()).
+# A label is loose on purpose where a system words a category in several ways, and strict where a loose word would name two categories.
+_ND = [["nondiagnostic|unsatisfactory|inadequate|insufficient"]]
+_BEN = [["benign"]]
+_ATY = [["atypical|atypia"]]
+_AUS = [["aus|undetermined significance"]]
+_SUS = [["suspicious malignancy|suspicion malignancy|sfm"]]       # "suspicious for a follicular neoplasm" is another category
+_MAL = [["malignant|positive for malignancy", "!suspicious|suspicion|suspect"]]
+_NEG = [["nfm|negative for malignancy"]]
+LABELS = {
+    "Bethesda (cervical)": {
+        "Unsatisfactory for evaluation": _ND,
+        "NILM": [["nilm|negative for intraepithelial lesion", "!endometrial cells"]],
+        "NILM: endometrial cells (age threshold)": [["endometrial cells", "!atypical|adenocarcinoma|carcinoma|agc"]],
+        "ASC-US": [["ascus|asc us|atypical squamous undetermined significance"]],
+        "ASC-H": [["asch|asc h"]],
+        "LSIL": [["lsil|lgsil|low grade squamous intraepithelial lesion|low grade sil"]],
+        "HSIL": [["hsil|hgsil|high grade squamous intraepithelial lesion|high grade sil"]],
+        "Squamous cell carcinoma": [["squamous cell carcinoma|squamous carcinoma|scc", "!in situ"]],
+        "Atypical glandular cells (AGC)": [["agc|atypical glandular|atypical endocervical|atypical endometrial"]],
+        "Adenocarcinoma in situ (AIS)": [["ais|adenocarcinoma in situ"]],
+        "Adenocarcinoma": [["adenocarcinoma", "!in situ|ais"]],
+        "Other malignant neoplasm": [["other malignant neoplasm|other malignancy|other malignancies"]],
+    },
+    "Bethesda (thyroid)": {
+        "I. Nondiagnostic": _ND, "II. Benign": _BEN, "III. Atypia of undetermined significance (AUS)": [["aus|undetermined significance|flus"]],
+        "IV. Follicular neoplasm": [["follicular neoplasm|fn|sfn"]], "V. Suspicious for malignancy": _SUS, "VI. Malignant": _MAL,
+    },
+    "Milan": {
+        "I. Non-diagnostic": _ND, "II. Non-neoplastic": [["nonneoplastic"]], "III. AUS": _AUS, "IVA. Benign neoplasm": [["benign neoplasm|benign tumor"]],
+        "IVB. SUMP": [["sump|uncertain malignant potential"]], "V. Suspicious for malignancy": _SUS, "VI. Malignant": _MAL,
+    },
+    "Paris": {
+        "Non-diagnostic": _ND, "Negative for HGUC (NHGUC)": [["nhguc|negative for hguc|negative for high grade urothelial carcinoma"]],
+        "Atypical urothelial cells (AUC)": [["auc|atypical urothelial"]], "Suspicious for HGUC (SHGUC)": [["shguc|suspicious for hguc|suspicious for high grade urothelial carcinoma"]],
+        "HGUC": [["hguc|high grade urothelial carcinoma", "!suspicious|suspicion|negative|atypical|nhguc|shguc"]], "Other malignancies": [["other malignancies|other malignancy|other malignant"]],
+    },
+    "International System (serous fluid)": {
+        "Nondiagnostic (ND)": _ND, "Negative for malignancy (NFM)": _NEG, "Atypia of undetermined significance (AUS)": _AUS, "Suspicious for malignancy (SFM)": _SUS,
+        "Malignant (MAL)": [["mal|malignant|positive for malignancy", "!suspicious|suspicion|suspect|sfm"]],
+    },
+    "WHO pancreaticobiliary cytology": {
+        "Insufficient/inadequate/non-diagnostic": _ND, "Benign/negative for malignancy": [["benign|negative for malignancy"]], "Atypical": _ATY,
+        "Pancreaticobiliary neoplasm, low risk/grade (PaN-low)": [["pan low|panlow|low risk|neoplasm low grade"]],
+        "Pancreaticobiliary neoplasm, high risk/grade (PaN-high)": [["pan high|panhigh|high risk|neoplasm high grade"]], "Suspicious for malignancy": _SUS, "Malignant": _MAL,
+    },
+    "WHO lung cytology": {"Insufficient/inadequate/non-diagnostic": _ND, "Benign": _BEN, "Atypical": _ATY, "Suspicious for malignancy": _SUS, "Malignant": _MAL},
+    "IAC Yokohama": {"Insufficient/inadequate": _ND, "Benign": _BEN, "Atypical": _ATY, "Suspicious of malignancy": _SUS, "Malignant": _MAL},
+    "IAC Sydney": {"Inadequate/non-diagnostic": _ND, "Benign": _BEN, "Atypical": _ATY, "Suspicious": [["suspicious|suspicion|suspect"]], "Malignant": _MAL},
+    "Papanicolaou Society (pancreaticobiliary)": {
+        "Nondiagnostic": _ND, "Negative (for malignancy)": _NEG, "Atypical": _ATY, "Neoplastic: benign": [["neoplastic benign|benign neoplasm"]], "Neoplastic: other": [["neoplastic other"]],
+        "Suspicious (for malignancy)": _SUS, "Positive/malignant": [["malignant|positive for malignancy|positive", "!suspicious|suspicion|suspect"]],
+    },
+    "Papanicolaou Society (respiratory)": {
+        "Nondiagnostic": _ND, "Negative (for malignancy)": _NEG, "Atypical": _ATY, "Neoplastic (benign neoplasm or low-grade carcinoma)": [["neoplastic|benign neoplasm|low grade carcinoma", "!nonneoplastic"]],
+        "Suspicious for malignancy": _SUS, "Positive for malignancy": _MAL,
+    },
+}
+LABELS["Bethesda (anal)"] = {k: LABELS["Bethesda (cervical)"][k] for k in ("Unsatisfactory for evaluation", "NILM", "ASC-US", "ASC-H", "LSIL", "HSIL", "Squamous cell carcinoma")}
+
+
+def label_rows():
+    """{system: [{"f": alternatives, "cat": option}, ...]} for every option of every reporting system."""
+    return {system: [{"f": LABELS[system][o], "cat": o} for o in opts] for system, opts in ORDER.items()}
+
+
 def marking_tables(cases):
-    """The vocabulary of all answer keys, and for each organ site one row per distinct diagnosis. With them the page can tell a misspelt word from
-    another term of the collection, and an answer that names a different diagnosis first (tools/dxmatch.py: slip(), rivals())."""
-    rows, seen = {}, set()
+    """What the page needs to mark a typed diagnosis besides a record's own key (tools/dxmatch.py: slip(), rivals()): the vocabulary of all answer keys,
+    for each organ site one row per distinct diagnosis, the sites that share a reporting system (an anal Pap is marked against the cervical diagnoses
+    too), and the category labels of each system."""
+    rows, seen, sites = {}, set(), {}
     for c in cases:
-        if c.get("dx_keys") and c["dx_keys"]["f"] and c["key_sig"] not in seen:
+        if not c.get("dx_keys"):
+            continue
+        site = c.get("organ_system") or ""
+        if c.get("reporting_system") and site not in sites.setdefault(c["reporting_system"], []):
+            sites[c["reporting_system"]].append(site)
+        if c["dx_keys"]["f"] and c["key_sig"] not in seen:
             seen.add(c["key_sig"])
             row = {"f": c["dx_keys"]["f"], "d": c["key_dx"], "cat": c.get("answer_category"), "x": c["cat_is_dx"]}
-            rows.setdefault(c.get("organ_system") or "", []).append({k: v for k, v in row.items() if v})
-    return {"vocab": M.vocab_of([c["dx_keys"] for c in cases if c.get("dx_keys")]), "rows": rows}
+            rows.setdefault(site, []).append({k: v for k, v in row.items() if v})
+    return {"vocab": M.vocab_of([c["dx_keys"] for c in cases if c.get("dx_keys")]), "rows": rows, "sys": {k: sorted(v) for k, v in sites.items()},
+            "labels": {k: v for k, v in label_rows().items() if k in sites}}
 
 
 def marking_ctx(c):
     """The ctx argument of dxmatch.grade() for a record of an audited build."""
-    return {"d": c.get("key_dx"), "cat": c.get("answer_category"), "accept": c.get("accept") or [], "x": c.get("cat_is_dx"), "rows": MARK["rows"].get(c.get("organ_system") or "", [])}
+    site, system = c.get("organ_system") or "", c.get("reporting_system")
+    rows = list(MARK["rows"].get(site, []))
+    for s in MARK["sys"].get(system, []):
+        if s != site:
+            rows += MARK["rows"].get(s, [])
+    return {"d": c.get("key_dx"), "cat": c.get("answer_category"), "accept": c.get("accept") or [], "x": c.get("cat_is_dx"), "rows": rows, "labels": MARK["labels"].get(system, [])}
 
 
 def tidy_category(c):
@@ -829,8 +929,11 @@ def write_js(path, pub, links, cases, n_img, plain=False):
         if c.get("answer_category"):
             opts.setdefault(c["reporting_system"], ORDER[c["reporting_system"]])
     meta = {"options": opts, "sealed": not plain, "cases": len(pub), "images": n_img}
-    sites = sorted({c.get("organ_system") or "" for c in cases if c.get("dx_keys")} & set(MARK["rows"]))
-    mark = {"vocab": MARK["vocab"], "rows": {s: MARK["rows"][s] for s in sites}} if sites else None      # the rows of a site are those of the whole collection, also in a subset
+    keyed = [c for c in cases if c.get("dx_keys")]
+    systems = sorted({c["reporting_system"] for c in keyed if c.get("reporting_system")} & set(MARK["sys"]))
+    sites = sorted(({c.get("organ_system") or "" for c in keyed} | {s for k in systems for s in MARK["sys"][k]}) & set(MARK["rows"]))
+    # the rows of a site and of a system are those of the whole collection, also in a subset
+    mark = {"vocab": MARK["vocab"], "rows": {s: MARK["rows"][s] for s in sites}, "sys": {k: MARK["sys"][k] for k in systems}, "labels": {k: MARK["labels"][k] for k in systems}} if sites else None
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("window.QUIZ_META = " + json.dumps(meta, ensure_ascii=False, separators=(",", ":")) + ";\n")
         if mark:
@@ -852,7 +955,7 @@ def scraped():
 def build(audit=True):
     cases, links, dropped = base_records()
     held = Counter()
-    MARK.update(vocab=[], rows={})
+    MARK.update(vocab=[], rows={}, sys={}, labels={})
     if audit:
         cases, held = apply_overlay(cases)
         MARK.update(marking_tables(cases))
@@ -933,7 +1036,19 @@ def selftest():
     # the diagnosis question of a flat option list, an audit ruling, a restored copy of a scraped question
     flat = lambda: {"id": "t7", "flat_q": True, "choices": [{"question": "Interpretation?", "options": ["Lymphoma", "Seminoma"], "answer": ["B"]}]}
     c = flat(); fix_choices(c, {}, {}); assert c["dx_q"] == 0, c
-    c = flat(); fix_choices(c, {"note": "reviewed"}, {}); assert c["dx_q"] == -1, c
+    c = flat(); fix_choices(c, {"note": "reviewed"}, {}); assert c["dx_q"] == 0, c          # a note on the answer's wording rules nothing on the question
+    c = flat(); fix_choices(c, {"dx_q": -1, "note": "reviewed"}, {}); assert c["dx_q"] == -1, c
+    c = {**flat(), "answer_diagnosis": "Seminoma"}; fix_choices(c, {}, {}); assert c["dx_q"] == 0, c
+    c = {**flat(), "answer_diagnosis": "Biopsy: seminoma"}; set_fields(c, {"answer_diagnosis": "Seminoma"}); fix_choices(c, {}, {}); assert c["dx_q"] == 0, c
+    c = {**flat(), "answer_diagnosis": "Seminoma"}; set_fields(c, {"answer_diagnosis": "Embryonal carcinoma"}); fix_choices(c, {}, {})
+    assert c["dx_q"] == -1, c                  # keyed by a diagnosis the audit replaced: the question asks something else (iac-cq19)
+    c = {**flat(), "answer_diagnosis": "Seminoma"}; set_fields(c, {"answer_diagnosis": "Metastatic seminoma of the testis"}); fix_choices(c, {}, {})
+    assert c["dx_q"] == -1, c                  # the key is a mere word of the new diagnosis (jhu-63)
+    import audit_apply                         # which review results rule on the diagnosis question
+    rev = {"diagnosis_question": -1, "choices": [], "add_choices": [], "hide_question": False}
+    assert not audit_apply.rules_on_dx_q(rev, flat()), "a review of the wording alone (basel-urine-49)"
+    assert audit_apply.rules_on_dx_q({**rev, "choices": [{"q": 0, "drop": True}]}, flat()) and audit_apply.rules_on_dx_q({**rev, "hide_question": True}, flat())
+    assert audit_apply.rules_on_dx_q({**rev, "diagnosis_question": 0}, flat()) and not audit_apply.rules_on_dx_q({**rev, "hide_question": True}, {"id": "t"})
     c = flat(); fix_choices(c, {"dx_q": 0, "note": "reviewed"}, {}); assert c["dx_q"] == 0, c
     c = {"id": "t8", "choices": [{"question": "Which marker?", "options": ["TG", "TTF-1"], "answer": ["A"]}]}
     fix_choices(c, {"dx_q": 1, "note": "x"}, {"add_choices": [{"question": "Which  marker?", "options": ["A) TG", "B) TTF-1"], "answer": ["A"]}]})
@@ -947,7 +1062,36 @@ def selftest():
     c = {"id": "t11", "reporting_system": "Bethesda (cervical)", "answer_category": "Other malignant neoplasm", "dx_q": 0,
          "choices": [{"question": "q", "options": ["Metastatic Adenocarcinoma", "Radiation/Treatment effect", "Sarcoma", "Squamous cell carcinoma"], "answer": ["C"]}]}
     assert not category_repeats(c) and c["dx_q"] == 0, c
+    c = {"id": "t12", "reporting_system": "Bethesda (cervical)", "answer_category": "NILM", "dx_q": -1, "choices": [{"question": "Interpretation as per Bethesda?", "options": [
+        "Atypical glandular cells, favor neoplastic", "Atypical glandular cells, not otherwise specified", "Atypical squamous cells-cannot exclude high-grade squamous intraepithelial lesion (ASC-H)",
+        "High-grade squamous intraepithelial lesion (HSIL)", "Negative for intraepithelial lesion or malignancy (NILM)"], "answer": ["E"]}]}
+    assert len(category_repeats(c)) == 1 and c["choices"] is None, c          # pscotm-2025-06
+    bw = ["Negative for intraepithelial lesion or malignancy (NILM)", "Endometrial cells shed by a woman aged 45 or older", "Atypical squamous cells of undetermined significance (ASC-US)",
+          "Atypical squamous cells, cannot exclude a high-grade squamous intraepithelial lesion (ASC-H)", "Low-grade squamous intraepithelial lesion (LSIL)",
+          "High-grade squamous intraepithelial lesion (HSIL)", "Squamous cell carcinoma (SCC)", "Atypical endocervical cells (AEC)", "Atypical endometrial cells (AEmC)",
+          "Endocervical adenocarcinoma in situ (AIS)", "Adenocarcinoma (ADC)", "Other malignant neoplasm"]
+    c = {"id": "t13", "reporting_system": "Bethesda (cervical)", "answer_category": "Atypical glandular cells (AGC)", "dx_q": 0, "choices": [{"question": "q", "options": bw, "answer": ["H"]}]}
+    assert not category_repeats(c) and c["dx_q"] == 0, c                      # endocervical or endometrial: finer than the category (bwisc-st09)
+    c = {"id": "t14", "reporting_system": "Bethesda (cervical)", "answer_category": "HSIL", "dx_q": 0, "choices": [{"question": "q", "options": bw, "answer": ["F"]}]}
+    assert len(category_repeats(c)) == 1, c                                    # the same list keyed HSIL only repeats the category question
+    ov = read_json(os.path.join(AUDIT, "overlay.json"), {}).get("cases", {})
+    if ov:                                     # rulings of the audit data (a copy without the audit has none)
+        for i, n in (("pscotm-2026-10", 0), ("pscotm-2026-02", 1)):        # questions that only ask the WHO category, in systems without keyword rules
+            assert {"q": n, "drop": True} in ov.get(i, {}).get("choices", []), i
+        assert all("dx_q" not in ov.get(f"basel-urine-{n}", {}) for n in (45, 46, 48, 49, 50, 52)), "Basel urine: a review of the wording rules nothing on the question"
+        assert ov.get("cj-20-22", {}).get("dx_q") == 1, "cj-20-22: the restored histology question is the diagnosis question, not a follow-up after the reference"
+    # the audit's work lists show the category the page asks, not a source's own scheme
+    import audit_stage2
+    rec = audit_stage2.work_record({"id": "t15", "reporting_system": None, "answer_category": "1 benign", "answer_category_raw": "1 benign", "accept": ["2 reactive"], "images": []})
+    assert rec["answer_category"] is None and rec["accept"] == [] and rec["answer_category_raw"] == "1 benign", rec
     # link-only rows: titles that give the answer away
+    for i, t in (("bac-2026-02", "An FNA of thyroid showing a common malignancy"), ("sgcq-cotm-2020-06", "Cytoweb Case of the Month, June 2020: A ghastly neck lump"),
+                 ("sgcq-cotm-2020-07", "Cytoweb Case of the Month, July 2020: A groovy scapular lesion"),
+                 ("sgcq-cotm-2020-05", "Cytoweb Case of the Month, May 2020: A tricky pleural fluid"),
+                 ("sgcq-cotm-2021-03", "Cytoweb Case of the Month, March 2021: Odd cells in the urine"),
+                 ("sgcq-cotm-2021-05", "Cytoweb Case of the Month, May 2021: Strange finding in a bronchoalveolar lavage fluid"),
+                 ("bac-2024-06", "Unusual Finding in a Suspected Haematoma of Breast")):
+        assert "title_after" in link_row({"id": i, "title": t, "answer_diagnosis": "x"}), i
     assert title_reveals("File:Adenocarcinoma in Hilar Lymph Node, FNA (4706650000).jpg", "Adenocarcinoma in Hilar Lymph Node")
     assert title_reveals("File:Mesothelioma cytology 1.jpg", "Malignant mesothelioma")
     assert title_reveals("File:Pap, Interpreted as ASC-US (8097128692).jpg", "Atypical squamous cells of undetermined significance (ASC-US)", "ASC-US", "Bethesda (cervical)")
@@ -957,6 +1101,18 @@ def selftest():
     assert not title_reveals("Quiz:Pap test 3", "LSIL", "LSIL", "Bethesda (cervical)")
     for b in bad:
         print("category rule:", b)
+    # every category of every reporting system has a marking label, and its text as the page shows it reads as that category and no other
+    assert {k: set(v) for k, v in LABELS.items()} == {k: set(v) for k, v in ORDER.items()}, "LABELS and ORDER name different options"
+    M.set_vocab([])
+    for system, rows in label_rows().items():
+        for r in rows:
+            hit = [q["cat"] for q in rows if M.level(M.read_answer(r["cat"]), {"f": q["f"]}) == "full"]
+            assert hit == [r["cat"]], (system, r["cat"], hit)
+    thy = {"d": "Papillary thyroid carcinoma", "cat": "V. Suspicious for malignancy", "accept": ["VI. Malignant"], "x": False, "rows": [], "labels": label_rows()["Bethesda (thyroid)"]}
+    ptc = {"f": [["papillary thyroid carcinoma|papillary carcinoma|ptc"]]}
+    for a, want in (("V. Suspicious for malignancy: papillary thyroid carcinoma", "full"), ("VI. Malignant: papillary carcinoma", "full"), ("II. Benign: papillary carcinoma", "none"),
+                    ("IV. Follicular neoplasm, papillary carcinoma", "none"), ("suspicious for papillary thyroid carcinoma", "full")):
+        assert M.grade(a, ptc, thy) == want, (a, M.grade(a, ptc, thy))
     print("selftest", "FAILED" if bad else "ok")
     return 1 if bad else 0
 

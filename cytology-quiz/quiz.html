@@ -142,7 +142,11 @@
 
   <!-- CASE -->
   <section id="vCase" class="hidden">
-    <div class="case">
+    <div class="card hidden" id="takenBox" role="status">
+      <p id="takenMsg" style="margin-top:0"></p>
+      <div class="row"><button class="primary" id="btnTaken">Continue <kbd>→</kbd></button></div>
+    </div>
+    <div class="case" id="caseBody">
       <div>
         <div class="viewer" id="viewer">
           <img id="mainImg" alt="" draggable="false">
@@ -280,17 +284,32 @@ function H(c) {
   hiddenOf.set(c.id, h);
   return h;
 }
-/* What the marking of a typed diagnosis needs besides the case's own key: the words of all answer keys, and the other diagnoses of the same site. */
+/* What the marking of a typed diagnosis needs besides the case's own key: the words of all answer keys, the other diagnoses of the same site and
+   reporting system, and the categories of that system. A cases.js without these tables (an older build) or with damaged ones still marks: the
+   words are then taken from the keys of the loaded cases, and what is unusable is left out. */
 let markT = null;
+const isKey = f => Array.isArray(f) && f.every(a => Array.isArray(a) && a.every(t => typeof t === "string"));
 function markCtx(c, h) {
   if (!markT) {
-    const m = typeof window.QUIZ_MARK === "string" ? unseal(window.QUIZ_MARK, "quiz-mark") : window.QUIZ_MARK;
-    markT = { rows: m && typeof m.rows === "object" && m.rows ? m.rows : {}, site: new Map() };
-    setVocab(m && Array.isArray(m.vocab) ? m.vocab.filter(w => typeof w === "string") : []);
+    let m = typeof window.QUIZ_MARK === "string" ? unseal(window.QUIZ_MARK, "quiz-mark") : window.QUIZ_MARK;
+    if (!isObj(m)) m = {};
+    const lists = (t, ok) => { const o = {}; if (isObj(t)) for (const k of Object.keys(t)) if (Array.isArray(t[k])) o[k] = t[k].filter(ok); return o; };
+    markT = { rows: lists(m.rows, x => isObj(x) && isKey(x.f) && (x.d == null || typeof x.d === "string")), labels: lists(m.labels, x => isObj(x) && isKey(x.f) && typeof x.cat === "string"),
+              sys: lists(m.sys, x => typeof x === "string"), ctx: new Map() };
+    let vocab = Array.isArray(m.vocab) ? m.vocab.filter(w => typeof w === "string") : [];
+    if (!vocab.length) vocab = vocabOf(CASES.map(x => H(x).dx_keys).filter(k => isObj(k) && isKey(k.f || []) && isKey(k.p || [])));
+    setVocab(vocab);
   }
-  const site = c.organ_system || "";
-  if (!markT.site.has(site)) { const r = markT.rows[site]; markT.site.set(site, Array.isArray(r) ? r.filter(x => x && typeof x === "object" && Array.isArray(x.f)) : []); }
-  return { d: h.key_dx || h.answer_diagnosis || "", cat: h.answer_category, accept: Array.isArray(h.accept) ? h.accept : [], x: !!h.cat_is_dx, rows: markT.site.get(site) };
+  const site = c.organ_system || "", sys = c.reporting_system || "", id = site + "\n" + sys;
+  if (!markT.ctx.has(id)) {
+    const sites = [site].concat((markT.sys[sys] || []).filter(x => x !== site));          // an anal Pap is marked against the cervical diagnoses too
+    markT.ctx.set(id, { rows: sites.flatMap(x => markT.rows[x] || []), labels: markT.labels[sys] || [] });
+  }
+  const t = markT.ctx.get(id);
+  return { d: h.key_dx || h.answer_diagnosis || "", cat: h.answer_category, accept: Array.isArray(h.accept) ? h.accept : [], x: !!h.cat_is_dx, rows: t.rows, labels: t.labels };
+}
+function markTyped(v) {                                         // the tables are an extra: a fault in them must not stop the marking
+  try { return gradeTyped(v, S.keys, markCtx(cur, S.h)); } catch (e) { return gradeTyped(v, S.keys); }
 }
 const isRight = (q, k) => [].concat(q.answer).some(a => LET[k] === String(a).trim().toUpperCase().charAt(0));
 
@@ -321,25 +340,38 @@ function show(v) { for (const id of ["vSetup","vCase","vStats"]) $("#"+id).class
 /* Marking of a typed diagnosis against a case's answer key; the same algorithm as tools/dxmatch.py (tools/audit_dxkeys.py --parity compares the two).
    A key is {f:[alternative,...], p:[alternative,...]}: f earns full credit, p partial. An alternative is a list of terms that must all be present;
    a term lists synonyms separated by "|" (a synonym of several words needs each word); a term that starts with "!" must be absent.
-   One diagnosis is expected: of several joined by "vs", "or", ";", "?" or "/" the first counts, and so does a different diagnosis of the same site
-   named in front of the right one (ctx). Words after "no", "not", "without", "rule out" ... are read as denied up to the next comma or "but".
+   One diagnosis is expected: of several joined by "vs", "or", ";", "?" or "/" the first counts, and so does a different diagnosis of the same site or
+   reporting system named in front of the right one, as a whole ("LSIL, HSIL") or sharing its noun ("low- and high-grade SIL", "CIN 1-3") (ctx).
+   The record's own category in front of the diagnosis is skipped; another category of its system, set off by punctuation, is a different answer.
+   Words after "no", "not", "without", "negative for", "rule out" ... are read as denied up to the next comma or "but"; a denial may also follow
+   what it denies ("HSIL unlikely", "lymphoma not identified").
    A spelling slip is forgiven in words of 7 letters or more, but never when the typed word is itself a word of the collection's answer keys. */
 const CUES = new Set(["no", "not", "without", "negative", "absent", "absence", "exclude", "excluded", "excludes", "excluding", "unlikely", "never", "nor"]);
 const ENDS = new Set(["but", "with", "however", "favor", "favoring", "showing"]);       // these end a denial
-const JOINS = new Set(["and", "plus"]);                                                 // a denial carries over these
+const JOINS = new Set(["and", "plus", "to", "through"]);                                // these join two parts of the answer; a denial carries over
+const POST = new Set(["not", "unlikely", "absent", "excluded", "exclude", "doubtful"]); // a denial that may stand after what it denies
+const TAIL = new Set(["seen", "identified", "present", "found", "detected", "evident", "likely", "favored", "confirmed", "demonstrated", "noted", "observed", "be", "is", "are", "was", "were", "been",
+                      "here", "excluded", "exclude", "unlikely", "absent", "doubtful", "not", "cannot", "can"]);                                // what may still follow such a denial
 const PAIRS = [["hyper", "hypo"], ["macro", "micro"], ["inter", "intra"]];              // never a spelling slip of each other
-const SPELL = [["not otherwise specified", " nos "], ["c/w", " consistent with "], ["w/o", " without "], ["w/", " with "], ["tumour", "tumor"], ["favour", "favor"], ["aem", "em"], ["paed", "ped"],
-               ["foet", "fet"], ["gynaec", "gynec"], ["caec", "cec"], ["leuco", "leuko"], ["isation", "ization"], ["ising", "izing"], ["ised", "ized"]];
+const SPELL = [["not otherwise specified", " nos "], ["less likely", " unlikely "], ["c/w", " consistent with "], ["w/o", " without "], ["w/", " with "], ["tumour", "tumor"], ["favour", "favor"], ["aem", "em"],
+               ["paed", "ped"], ["foet", "fet"], ["gynaec", "gynec"], ["caec", "cec"], ["leuco", "leuko"], ["isation", "ization"], ["ising", "izing"], ["ised", "ized"]];
 // A risk tier in front of a diagnosis is its category, not a second diagnosis ("Malignant: adenocarcinoma", "benign phyllodes tumour").
 const TIER = new Set(["benign", "malignant", "malignancy", "atypical", "atypia", "suspicious", "suspect", "neoplasm", "neoplastic", "nonneoplastic", "positive", "negative", "nondiagnostic",
                       "unsatisfactory", "inadequate", "insufficient", "indeterminate", "abnormal", "normal"]);
 const FILL = new Set(["for", "of", "the", "a", "in", "is", "are", "favor", "favoring", "with", "showing", "consistent", "cell", "cells", "tumor", "lesion", "category", "nos", "present", "seen"]);
+const NUM = new Set(["i", "ii", "iii", "iv", "v", "vi", "iva", "ivb", "1", "2", "3", "4", "5", "6", "4a", "4b", "c1", "c2", "c3", "c4", "c5", "bethesda", "milan", "paris", "tbsrtc", "tier", "class", "group",
+                     "diagnostic"]);                                                    // the number of a category and the name of its system
+const ROMAN = "(?:i{1,3}|iv|vi?|iva|ivb)";
+const RANGE = new RegExp("(^|[^a-z0-9])(" + ROMAN + ")[ \\t\\r\\n]*[-\\u2010-\\u2015][ \\t\\r\\n]*(?=" + ROMAN + "(?![a-z0-9]))", "g");
 const VOCAB = new Set();                                                                // stems of the words of all answer keys
 const stem = w => w.length > 4 && w.endsWith("s") && !/(ss|is|us)$/.test(w) ? w.slice(0, -1) : w;
 function setVocab(ws) { VOCAB.clear(); for (const w of ws) VOCAB.add(stem(w)); }
 function fold(s) {
-  s = String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  s = String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");       // NFKD: full-width letters and ligatures become plain letters
   s = s.replace(/(^|[^a-z0-9])(?:r\/o|rule[sd]? out)(?![a-z0-9])/g, "$1 exclude ");
+  s = s.replace(/([0-9])[ \t\r\n]*[-‐-―][ \t\r\n]*(?=[0-9])/g, "$1 to ");    // "CIN 1-3": a range joins two answers
+  s = s.replace(RANGE, "$1$2 to ");
+  s = s.replace(/\([ \t\r\n]*(?=for[^a-z0-9])/g, " ");                                 // "Negative (for malignancy)" is read as "negative for malignancy"
   for (const [a, b] of SPELL) s = s.split(a).join(b);
   return s.replace(/(^|[^a-z0-9])oe(?=[sd])/g, "$1e");
 }
@@ -350,28 +382,54 @@ function words(s) {
   }
   return out;
 }
+function vocabOf(keys) {                                                // the vocabulary of a set of keys: every word of every synonym, 5 letters or longer
+  const out = new Set();
+  for (const k of keys) for (const part of ["f", "p"]) for (const alt of (k && k[part]) || []) for (const term of alt)
+    for (const syn of term.replace(/^!+/, "").split("|")) for (const w of words(fold(syn))) if (w.length >= 5) out.add(stem(w));
+  return [...out].sort();
+}
 const isWord = t => /^[a-z0-9]/.test(t);
-function readAnswer(answer) {                                           // the first diagnosis of the answer as [word, asserted] pairs
+/* The first diagnosis of the answer as [word, asserted] pairs, with two sets of positions in that list: the words that follow a joining word
+   ("and", "to", "&", "+") and the words that follow punctuation. whole reads every alternative ("or", "vs", ";", "?", "/"), not only the first. */
+function readMarks(answer, whole) {
   const toks = fold(answer).match(/[a-z0-9]+|[,;:()\[\]\/?&+]/g) || [];
   while (toks.length && (toks[0] === "?" || toks[0] === ";")) toks.shift();
   const cue = toks.some(t => CUES.has(t));
-  let cut = toks.findIndex(t => t === ";" || t === "?" || t === "vs" || t === "versus" || (t === "or" && !cue));
+  let cut = whole ? -1 : toks.findIndex(t => t === ";" || t === "?" || t === "vs" || t === "versus" || (t === "or" && !cue));
   if (cut < 0) cut = toks.length;
-  const out = [];
-  let denied = false;
+  const out = [], joins = new Set(), bounds = new Set(), parts = [0], opened = [];   // parts: where the parts of the answer begin in out
+  let denied = false, post = -1;                                        // post: the last denial that may refer backwards
+  const close = () => {                                                 // "HSIL not seen", "lymphoma (NHL) unlikely", "malignancy: cannot be excluded"
+    if (post < 0 || !out.slice(post + 1).every(t => TAIL.has(t[0]))) return;
+    let k = parts.length - 1;
+    while (k > 0 && parts[k] > post) k--;
+    if (k > 0 && out.slice(parts[k], post).every(t => TAIL.has(t[0]))) k--;   // nothing but the denial in its own part: it denies the part before
+    for (let j = parts[k]; j < post; j++) out[j] = [out[j][0], false];
+  };
   for (let i = 0; i < cut; i++) {
     let t = toks[i];
-    if (t === "," || t === ":" || t === "(" || t === ")" || t === "[" || t === "]") denied = false;
-    else if (t === "/" && i > 0 && isWord(toks[i - 1]) && i + 1 < cut && isWord(toks[i + 1]) && toks[i + 1].length > 2) i++;   // the word after the slash is the alternative
-    else if (isWord(t) && !JOINS.has(t)) {
+    if (t === "," || t === ":" || t === "(" || t === ")" || t === "[" || t === "]" || t === ";" || t === "?") {
+      close(); denied = false; post = -1; bounds.add(out.length);
+      if (t === "(" || t === "[") { opened.push(parts.length); parts.push(out.length); }
+      else if (t === ")" || t === "]") { if (opened.length) parts.length = opened.pop(); }   // what follows a bracket belongs to the part the bracket stands in
+      else parts.push(out.length);
+    } else if (t === "/" && i > 0 && isWord(toks[i - 1]) && i + 1 < cut && isWord(toks[i + 1])) {
+      if (toks[i + 1].length > 2 && !whole && !CUES.has(toks[i + 1])) i++;   // the word after the slash is the alternative: not counted
+      else joins.add(out.length);
+    } else if (JOINS.has(t) || t === "&" || t === "+" || (whole && (t === "or" || t === "vs" || t === "versus"))) joins.add(out.length);
+    else if (isWord(t)) {
       if (t === "non" && i + 1 < cut && isWord(toks[i + 1])) { t += toks[i + 1]; i++; }
-      if (ENDS.has(t)) denied = false;
+      if (ENDS.has(t)) { close(); denied = false; post = -1; parts.push(out.length); }
       out.push([t, !denied]);
-      if (CUES.has(t)) denied = true;
+      if (CUES.has(t) && (t !== "negative" || (i + 1 < cut && toks[i + 1] === "for"))) denied = true;   // "HPV-negative carcinoma" asserts the carcinoma
+      if (POST.has(t)) post = out.length - 1;
     }
   }
-  return out;
+  close();
+  const n = out.length, inside = s => new Set([...s].filter(j => j > 0 && j < n));
+  return [out, inside(joins), inside(bounds)];
 }
+const readAnswer = (answer, whole) => readMarks(answer, whole)[0];
 function osa(a, b, cap) {                                               // edit distance; swapping two neighbouring letters is one edit
   if (Math.abs(a.length - b.length) > cap) return cap + 1;
   let two = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -421,26 +479,58 @@ function meets(toks, alts) {                                            // an al
   const every = toks.map(t => t[0]), pos = toks.filter(t => t[1]).map(t => t[0]);
   return alts.some(a => a.some(t => !t.startsWith("!")) && a.every(t => t.startsWith("!") || termHit(t, pos, every)));
 }
-function rivals(key, ctx) {       // rows of the site that stand for a different diagnosis, and the labels of the record's own category
+const rowRead = new Map();                                              // a row's diagnosis -> as read
+function rowReading(d) { let v = rowRead.get(d); if (!v) rowRead.set(d, v = readAnswer(d)); return v; }
+/* Three lists from ctx: the rows that stand for a different diagnosis than this record's (not a kind of it, not its genus, not something within the
+   category the record asks for); the labels of the record's own category; the other categories of its reporting system. */
+function rivals(key, ctx) {
   const own = new Set([ctx.cat].concat(ctx.accept || []).filter(v => v != null)), d = readAnswer(ctx.d || ""), kf = JSON.stringify(key.f || null), other = [], label = [];
   for (const r of ctx.rows || []) {
     if (r.x && r.cat != null && own.has(r.cat)) label.push(r);
-    else if (!(JSON.stringify(r.f) === kf || (ctx.x && r.cat && r.cat === ctx.cat) || meets(readAnswer(r.d || ""), key.f || []) || meets(d, r.f))) other.push(r);
+    else if (!(JSON.stringify(r.f) === kf || (ctx.x && r.cat && r.cat === ctx.cat) || meets(rowReading(r.d || ""), key.f || []) || meets(d, r.f))) other.push(r);
   }
-  return [other, label];
+  const labels = ctx.labels || [], kin = [d].concat([...own].sort().map(o => readAnswer(o)));   // a category the record's diagnosis or own category is a kind of is not another category
+  return [other, label.concat(labels.filter(r => own.has(r.cat))), labels.filter(r => !own.has(r.cat) && !kin.some(t => meets(t, r.f)))];
 }
-function gradeTyped(answer, key, ctx) {
-  const toks = readAnswer(answer), g = level(toks, key);
-  if (g !== "full" || !ctx || toks.length < 2) return g;
+function labelWords(ctx) {                                              // the words the category labels of the record's reporting system are made of
+  const out = new Set();
+  for (const r of ctx.labels || []) for (const alt of r.f) for (const term of alt) if (!term.startsWith("!")) for (const syn of term.split("|")) for (const w of synOf(syn)[0]) out.add(stem(w));
+  return out;
+}
+/* ctx = {d, cat, accept, x, rows, labels}: the record's diagnosis and category, the rows of the other diagnoses of its site and system, and the
+   labels of the categories of its system. whole: was the right diagnosis named at all, in any alternative of the answer? */
+function gradeTyped(answer, key, ctx, whole) {
+  const [toks, joins, bounds] = readMarks(answer, whole), g = level(toks, key), n = toks.length;
+  if (g !== "full" || !ctx || whole || n < 2) return g;
+  const [other, label, cats] = rivals(key, ctx), lw = labelWords(ctx);
   const full = (t, rows) => rows.some(r => level(t, { f: r.f }) === "full");
-  let R = null;
-  for (let k = 1; k < toks.length; k++) {                               // does the answer open with a different diagnosis, and is it right without that opening?
-    const head = toks.slice(0, k), h = level(head, key);
-    if (h === "full") return "full";                                    // the diagnosis named first is the right one
-    if (!ctx.x && head.every(t => TIER.has(t[0]) || FILL.has(t[0]))) continue;   // so far only a risk tier: the category in front of the diagnosis
-    R = R || rivals(key, ctx);
-    if (full(head, R[0]) && !full(head, R[1]) && level(toks.slice(k), key) === "full") return h;
+  const loose = w => TIER.has(w) || FILL.has(w) || NUM.has(w);
+  const plain = t => t.every(x => loose(x[0]));                         // risk words and numbers only
+  const wording = t => t.every(x => lw.has(stem(x[0])) || loose(x[0])); // made of the words of category labels only
+  const rival = t => (full(t, other) || (wording(t) && full(t, cats))) && !full(t, label);
+  let start = 0;
+  for (let k = 1; k < n; k++) {                                         // the record's own category in front ("V. Suspicious for malignancy: ...") is not part of the diagnosis
+    if (!wording(toks.slice(k - 1, k))) break;
+    const own = full(toks.slice(0, k), label), another = full(toks.slice(0, k), cats);
+    if (another && !own) break;                                         // another category comes first
+    if (own && !another) start = k;
   }
+  const dw = new Set(readAnswer(ctx.d || "").map(t => t[0]));
+  for (let k = start + 1; k < n; k++) {                                 // does the answer open with a different diagnosis, and is it right without that opening?
+    const seg = toks.slice(start, k), h = level(seg, key);
+    if (h === "full") return "full";                                    // the diagnosis named first is the right one
+    // only risk words so far: they are a different answer when they name another category of the system and are set off from the diagnosis
+    const hit = plain(seg) && !ctx.x ? bounds.has(k) && full(seg, cats) && !full(seg, label) && !seg.every(x => dw.has(x[0]) || FILL.has(x[0]) || NUM.has(x[0])) : rival(seg);
+    if (hit && level(toks.slice(k), key) === "full") return h;          // the first diagnosis counts
+  }
+  for (const j of [...joins].sort((a, b) => a - b)) {                   // "low- and high-grade SIL", "CIN 1-3": two answers that share their noun
+    if (joins.has(j - 1)) continue;                                     // counted with the chain it belongs to
+    const chain = [j - 1, j];
+    while (joins.has(chain[chain.length - 1] + 1)) chain.push(chain[chain.length - 1] + 1);
+    const later = chain.slice(1), first = toks.filter((t, i) => !later.includes(i)), h = level(first, key);
+    if (h !== "full" && rival(first) && later.some(m => level(toks.filter((t, i) => i === m || !chain.includes(i)), key) === "full")) return h;
+  }
+  if (ctx.x && wording(toks) && full(toks, cats) && !full(toks, label)) return level(toks, { p: key.p });   // the record asks for its category and the answer is worded as another one
   return g;
 }
 /* dxmatch:end */
@@ -492,19 +582,24 @@ function renderChallenge() {
   $("#chOld").innerHTML = old.map(k => `<button data-week="${esc(k)}">Result of ${esc(k)}</button>`).join("");
 }
 function startChallenge() {
-  const w = isoWeek(), s = chGet(w), all = chSet(w), ids = all.filter(id => !s.done[id]);
+  // chSet reads the stored state afresh (chGet replaces CH), so s is taken after it: an s taken before would no longer be part of what chPut saves
+  const w = isoWeek(), all = chSet(w), s = chGet(w), ids = all.filter(id => !s.done[id]);
   if (!ids.length) return;
   if (!Array.isArray(s.ids)) { s.ids = all; chPut(); }
   session = { mode:"challenge", week: w, ids, i: 0, results: [] };
   renderCase();
 }
 // In the challenge the stored state decides. A case that another tab or window has finished is not answered a second time in this one.
+// That tab then waits on a notice: the next case, and so its clock, opens only when the resident goes on, not while the tab sits unseen.
 function chTaken() {
   if (!session || session.mode !== "challenge" || !cur || !S) return false;
-  const d = chGet(session.week).done[cur.id];
-  if (!d || (S.rec && S.rec.t === d.t)) return false;
-  renderCase();
-  if (!$("#vCase").classList.contains("hidden")) say("The case you had open was answered in another tab or window. That result stands; this is the next case.");
+  const st = chGet(session.week), d = st.done[cur.id];
+  if (S.step !== "taken" && (!d || (S.rec && S.rec.t === d.t))) return false;
+  if (S.step !== "taken") { S.step = "taken"; clearInterval(timerH); if (document.activeElement) document.activeElement.blur(); }   // the case in front has no clock any more
+  const left = session.ids.slice(session.i).some(id => !st.done[id]);
+  $("#takenMsg").textContent = "This case was answered in another tab." + (left ? " That result stands." : " That result stands, and it was the last case of this week's challenge.");
+  $("#btnTaken").innerHTML = left ? "Continue <kbd>→</kbd>" : "See the result <kbd>→</kbd>";
+  $("#caseBody").classList.add("hidden"); $("#takenBox").classList.remove("hidden"); header();
   return true;
 }
 // Result line and leaderboard. The check code is a plain hash: it catches slips and casual edits only.
@@ -524,7 +619,8 @@ function board() {
   const better = (a, b) => (a.ok - b.ok || a.n - b.n || a.pts - b.pts || b.secs - a.secs) >= 0 ? a : b;       // a line that checks out, then more cases, more points, less time
   for (const l of lines) {
     const ms = [...l.matchAll(RE_LINE)];
-    if (ms.length < Math.max(1, (l.match(/weekly challenge/gi) || []).length)) bad++;                           // also a second result on the same line that does not parse
+    // also a second result on the same line that does not parse: the phrase left over outside the results that were read (a name may contain it)
+    if (!ms.length || /weekly challenge/i.test(ms.reduceRight((t, m) => t.slice(0, m.index) + " " + t.slice(m.index + m[0].length), l))) bad++;
     for (const m of ms) {
       found++;
       const body = m[0].slice(0, m[0].lastIndexOf(" | #")), name = m[2].trim();
@@ -656,7 +752,7 @@ function renderCase() {
     if (session.mode === "challenge" || session.results.some(Boolean)) return endSession();
     home(); $("#setupMsg").textContent = "That case belongs to this week's challenge. Answer it there first."; return;
   }
-  show("vCase");
+  show("vCase"); $("#takenBox").classList.add("hidden"); $("#caseBody").classList.remove("hidden");
   const c = cur = byId[session.ids[session.i]], h = H(c);
   const qs = Array.isArray(h.choices) ? h.choices : [];
   const dxQ = Number.isInteger(h.dx_q) && h.dx_q >= 0 && h.dx_q < qs.length ? h.dx_q : -1;
@@ -716,8 +812,8 @@ function commitTyped(pass) {
   if (!pass && !v) { say("Type a diagnosis first, or use the other button."); return; }
   say("");
   S.typed = pass ? "" : v;
-  S.tRes = pass ? "skip" : S.keys ? gradeTyped(v, S.keys, markCtx(cur, S.h)) : "ungraded";
-  S.first = !pass && !!S.keys && S.tRes !== "full" && gradeTyped(v, S.keys) === "full";       // the right diagnosis was named, but not first
+  S.tRes = pass ? "skip" : S.keys ? markTyped(v) : "ungraded";
+  S.first = !pass && !!S.keys && S.tRes !== "full" && gradeTyped(v, S.keys, null, true) === "full";   // the right diagnosis is in the answer, but not first
   if (session.mode === "challenge") { const o = chGet(session.week).open, st = isObj(o[cur.id]) ? o[cur.id] : (o[cur.id] = { t0: S.t0 }); st.dx = S.typed; st.tRes = S.tRes; if (S.first) st.first = true; chPut(); }
   lockTyped(); goDx();
 }
@@ -799,7 +895,7 @@ function commitDx(skip) {
   $("#refCat").innerHTML = h.answer_category ? `<b>${esc(c.reporting_system || "Category")}:</b> ${esc(h.answer_category)}` + ((h.accept || []).length ? ` <span class="muted small">(also accepted: ${esc(h.accept.join(", "))})</span>` : "") : "";
   $("#refDx").textContent = h.answer_diagnosis || (h.answer_category ? "" : "(no diagnosis recorded by the source)");
   $("#refSrc").textContent = h.source_wording ? `Source wording: ${h.source_wording}` : "";
-  $("#yourDx").textContent = S.typed ? `You typed: ${S.typed}` + (S.first ? ". It names another diagnosis before the right one; of several, only the first is marked." : "") : "";
+  $("#yourDx").textContent = S.typed ? `You typed: ${S.typed}` + (S.first ? ". The right diagnosis is in it, but not first: of several diagnoses or categories in an answer, only the first is marked." : "") : "";
   $("#refBox").classList.remove("hidden");
   if (!skip && S.qs.some((q, i) => !S.before[i])) {
     S.step = "follow"; S.warned = false;
@@ -869,6 +965,8 @@ $("#btnNoFollow").onclick = () => commitFollow(true);
 $("#btnSkip").onclick = skipCase;
 $("#selfGrade").onclick = e => { const b = e.target.closest("button"); if (b) selfGrade(+b.dataset.g); };
 $("#btnNext").onclick = next;
+const goOn = () => { if (S && S.step === "taken") renderCase(); };      // after a case answered in another tab: the next case, or the result if none is left
+$("#btnTaken").onclick = goOn;
 $("#btnEnd").onclick = $("#btnEnd2").onclick = endSession;
 document.addEventListener("keydown", e => {
   if ($("#vCase").classList.contains("hidden") || !S || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
@@ -876,9 +974,10 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter") {
     if (tag === "BUTTON" || tag === "A" || e.repeat || e.shiftKey) return;        // a focused button answers Enter itself
     e.preventDefault();
-    if (S.step === "type") commitTyped(false); else if (S.step === "dx") commitDx(false); else if (S.step === "follow") commitFollow(false);
+    if (S.step === "type") commitTyped(false); else if (S.step === "dx") commitDx(false); else if (S.step === "follow") commitFollow(false); else if (S.step === "taken") goOn();
     return;
   }
+  if (S.step === "taken") { if (e.key === "ArrowRight") goOn(); return; }   // not "n": a letter typed on the notice would open the next case and go into its answer box
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
   if (S.step === "dx" && S.showCat && /^[1-9]$/.test(e.key)) { const b = $$("#choices button")[+e.key-1]; if (b) b.click(); return; }
   if (S.step === "done" && (e.key === "ArrowRight" || e.key === "n")) return next();

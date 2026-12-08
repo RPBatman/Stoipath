@@ -116,6 +116,13 @@ def crop_entries(I, dec):
     return dict(out), stat
 
 
+def rules_on_dx_q(x, c):
+    """Is a review's diagnosis_question a ruling? A position always is. -1 is the form's default, so it rules only where the review worked
+    on the record's questions (fixed, dropped, restored or withheld them); a review of the answer's wording alone leaves the build's own
+    rule in force (basel-urine-49: -1 there made its tier question score unlike the same question in the other Basel urine cases)."""
+    return x["diagnosis_question"] >= 0 or bool(x["add_choices"]) or bool(c.get("choices") and (x["choices"] or x["hide_question"]))
+
+
 def case_decisions(by_id):
     over, text, stat, log, keyfix = {}, {}, C(), [], []
     for d in results("res_*.json"):
@@ -170,8 +177,8 @@ def case_decisions(by_id):
             if x["add_choices"]:
                 t["add_choices"] = x["add_choices"]
                 stat["source questions restored"] += len(x["add_choices"])
-            if x["diagnosis_question"] >= 0 or c.get("choices") or x["add_choices"]:
-                o["dx_q"] = x["diagnosis_question"]          # -1 is a ruling too: a reviewed record whose questions hold no diagnosis question
+            if rules_on_dx_q(x, c):
+                o["dx_q"] = x["diagnosis_question"]
             if x["reader_note"]:
                 o["reader_note"] = x["reader_note"]
                 stat["audit notes for the reader"] += 1

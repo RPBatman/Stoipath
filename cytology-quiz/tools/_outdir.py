@@ -63,19 +63,23 @@ def claim(arg, tool, names, here):
 
 
 def clear(out, tool, names):
-    """Remove what an earlier run of `tool` left in `out` (re-checked first), then create the folder and its marker."""
+    """Remove what an earlier run of `tool` left in `out` (re-checked first), keeping or first writing its marker: a run stopped
+    half-way leaves a folder that claim() accepts again (without the marker, a left-over SOURCES.md alone would be refused)."""
     if os.path.isdir(out) and os.listdir(out):
         odd = _strangers(out, names)
         if odd:
             refuse(f"{out} holds files {tool} did not make ({', '.join(odd[:3])})")
-        img = os.path.join(out, "img")
-        if os.path.isdir(img):
-            for f in os.listdir(img):
-                os.remove(os.path.join(img, f))
-            os.rmdir(img)
-        for e in os.listdir(out):
-            os.remove(os.path.join(out, e))
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, MARKER), "w", encoding="utf-8") as fh:
-        fh.write(tool + "\n")
-    os.makedirs(os.path.join(out, "img"), exist_ok=True)
+    marker = os.path.join(out, MARKER)
+    if not os.path.isfile(marker):            # an existing marker names this tool: claim() checked it
+        with open(marker, "w", encoding="utf-8") as fh:
+            fh.write(tool + "\n")
+    img = os.path.join(out, "img")
+    if os.path.isdir(img):
+        for f in os.listdir(img):
+            os.remove(os.path.join(img, f))
+        os.rmdir(img)
+    for e in os.listdir(out):
+        if e != MARKER:
+            os.remove(os.path.join(out, e))
+    os.makedirs(img, exist_ok=True)

@@ -103,16 +103,21 @@ def collect():
           f" | cleaned display names: {sum(1 for v in out.values() if v.get('d'))}")
     print(f"keys that also accept another diagnosis at the same site: {len(coll)} ({len(items)} not yet reviewed, in {len(names)} work lists)")
     # the page marks the first diagnosis of an answer: a reference diagnosis must not read as "another diagnosis first"
-    site_rows = collections.defaultdict(list)
+    site_rows, sites, labels = collections.defaultdict(list), collections.defaultdict(set), B.label_rows()
     for s in out:
         site_rows[R[s]["site"]].append({"f": out[s]["f"], "d": R[s]["diagnosis"], "cat": R[s]["category"], "x": bool(out[s].get("cat_is_dx"))})
-    low = [R[s]["diagnosis"] for s in out if M.grade(R[s]["diagnosis"], out[s], {"d": R[s]["diagnosis"], "cat": R[s]["category"], "x": bool(out[s].get("cat_is_dx")),
-                                                                                 "rows": site_rows[R[s]["site"]]}) != "full"]
+        sites[R[s]["reporting_system"]].add(R[s]["site"])
+
+    def ctx(s):          # as build_quiz_data.marking_ctx() gives it to the page: the rows of the site and of the sites that share its reporting system, and the system's categories
+        r = R[s]
+        rows = site_rows[r["site"]] + [x for t in sorted(sites[r["reporting_system"]] - {r["site"]}, key=str) if r["reporting_system"] for x in site_rows[t]]
+        return {"d": r["diagnosis"], "cat": r["category"], "x": bool(out[s].get("cat_is_dx")), "rows": rows, "labels": labels.get(r["reporting_system"], [])}
+    low = [R[s]["diagnosis"] for s in out if M.grade(R[s]["diagnosis"], out[s], ctx(s)) != "full"]
     print(f"reference diagnoses lowered by the first-diagnosis rule: {len(low)}" + "".join(f"\n   {d}" for d in low[:20]))
 
 
 def parity():
-    """Grade a spread of answers with both implementations, with and without the other diagnoses of the site at hand."""
+    """Grade a spread of answers with both implementations: on the key alone, with the record's site, system and categories at hand, and read whole."""
     cases, seen = [], set()
     for c in B.build(audit=True)[0]:
         if c.get("dx_keys") and c["key_sig"] not in seen:
@@ -124,13 +129,26 @@ def parity():
         "adenocarcinoma, not otherwise specified", "Café au lait", "", "papilary carcinma", "LGSIL", "adenoma", "satisfactory", "SCLC", "NSCLC", "typical carcinoid", "B-cell lymphoma", "nephroblastoma",
         "LSIL/HSIL", "LSIL, HSIL", "HSIL and LSIL", "LSIL (HSIL)", "?HSIL", "HSIL?", "negative for malignancy and dysplasia", "no lymphoma and carcinoma", "not lymphoma but carcinoma",
         "ør/o lymphoma", "濾胞r/o lymphoma", "ßrule out lymphoma", "tumour of the oesophagus", "haemangioma", "w/o atypia", "hypoplasia", "microfollicular lesion", "T/NK cell lymphoma",
-        "reactive/atypical urothelial cells", "papillary thyroid carcinoma or follicular neoplasm", "c/w metastatic adenocarcinoma; primary unknown", "ASC-US/HSIL", "CK5/6 positive squamous cell carcinoma"]
+        "reactive/atypical urothelial cells", "papillary thyroid carcinoma or follicular neoplasm", "c/w metastatic adenocarcinoma; primary unknown", "ASC-US/HSIL", "CK5/6 positive squamous cell carcinoma",
+        # a denial after what it denies; "negative" without "for"; ranges and shared nouns; categories in front; letters of an input method
+        "HSIL unlikely", "small cell carcinoma ruled out", "lymphoma (NHL) not identified", "malignancy: cannot be excluded", "adenocarcinoma, lymphoma is less likely", "carcinoma (primary not identified)",
+        "HPV-negative squamous cell carcinoma", "Negative (for malignancy)", "Benign/negative for malignancy", "ER negative, PR negative carcinoma", "CIN 1-3", "CIN I\u2013III", "CIN 2/3", "grade 2 - 3",
+        "low- and high-grade squamous intraepithelial lesion", "mild to severe dysplasia", "small and non-small cell carcinoma", "LSIL & HSIL", "LSIL + HSIL", "benign plus malignant",
+        "V. Suspicious for malignancy: papillary thyroid carcinoma", "VI. Malignant: adenocarcinoma", "II. Benign, adenocarcinoma", "Benign: schwannoma", "Malignant (MAL): T-cell lymphoma",
+        "Suspicious for malignancy (SFM)", "Nondiagnostic (ND), Negative for malignancy (NFM), Atypia of undetermined significance (AUS), Suspicious for malignancy (SFM), Malignant (MAL)",
+        "Squamous cell carcinoma: well differentiated squamous carcinoma", "HSIL: squamous cell carcinoma", "AGC, HSIL", "Bethesda V, papillary carcinoma", "IVA. Benign neoplasm: pleomorphic adenoma",
+        "\uff28\uff33\uff29\uff2c", "\uff2c\uff33\uff29\uff2c\uff0c HSIL", "\ufb01broadenoma", "HSIL\u00a0(CIN\u00a03)", "\u0130nvasive carcinoma", "stra\u00dfe \u03c3\u03c2 carcinoma", "ad\u00e9nocarcinome", "A\u0308denocarcinoma"]
     rnd, work = random.Random(5), []
     for c in cases[::4]:
         ctx = B.marking_ctx(c)
         own, oth = c["key_dx"], [r["d"] for r in rnd.sample(ctx["rows"], min(3, len(ctx["rows"])))]
-        extra = [f"{d}, {own}" for d in oth] + ([f"{own}, {oth[0]}", f"{oth[0]} {own}", f"{oth[0]} and {own}", f"{oth[0]} ({own})", f"{oth[0]}/{own}", f"{own} vs {oth[0]}", f"not {oth[0]} but {own}"] if oth else [])
-        work.append({"key": c["dx_keys"], "ctx": {**ctx, "rows": c.get("organ_system") or ""}, "extra": extra})
+        cat = [o for o in B.ORDER.get(c.get("reporting_system"), []) if o != c.get("answer_category")]
+        extra = [f"{d}, {own}" for d in oth] + ([f"{own}, {oth[0]}", f"{oth[0]} {own}", f"{oth[0]} and {own}", f"{oth[0]} ({own})", f"{oth[0]}/{own}", f"{own} vs {oth[0]}", f"not {oth[0]} but {own}",
+                                                 f"{own} & {oth[0]}", f"{oth[0]} to {own}"] if oth else [])
+        extra += [f"{own} unlikely", f"{own} not identified", f"{own}, cannot be excluded"]
+        if c.get("answer_category"):
+            extra += [f"{c['answer_category']}: {own}", f"{c['answer_category']} {own}"] + [f"{o}: {own}" for o in cat[:3]] + [f"{o}, {own}" for o in cat[3:5]] + cat[:2] + [", ".join(B.ORDER[c["reporting_system"]])]
+        work.append({"key": c["dx_keys"], "ctx": {**ctx, "rows": c.get("organ_system") or "", "labels": c.get("reporting_system") or ""}, "extra": extra})
     html = open(os.path.join(B.HERE, "quiz.html"), encoding="utf-8").read()
     m = re.search(r"/\* dxmatch:start \*/(.*?)/\* dxmatch:end \*/", html, re.S)
     if not m:
@@ -139,23 +157,30 @@ def parity():
     js = m.group(1) + """
 const inp = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 setVocab(inp.vocab);
-console.log(JSON.stringify(inp.work.map(w => { const ctx = Object.assign({}, w.ctx, { rows: inp.rows[w.ctx.rows] || [] });
-  return [inp.answers.map(a => gradeTyped(a, w.key)), inp.answers.concat(w.extra).map(a => gradeTyped(a, w.key, ctx))]; })));
+const same = JSON.stringify(vocabOf(inp.keys)) === JSON.stringify(inp.vocab);
+console.log(JSON.stringify([same, inp.work.map(w => { const site = w.ctx.rows, sys = w.ctx.labels;
+  const rows = [site].concat((inp.sys[sys] || []).filter(s => s !== site)).flatMap(s => inp.rows[s] || []), ctx = Object.assign({}, w.ctx, { rows, labels: inp.labels[sys] || [] });
+  return [inp.answers.map(a => gradeTyped(a, w.key)), inp.answers.concat(w.extra).map(a => gradeTyped(a, w.key, ctx)), inp.answers.concat(w.extra).map(a => gradeTyped(a, w.key, null, true))]; })]));
 """
-    got = json.loads(subprocess.run(["node", "-e", js], input=json.dumps({"vocab": B.MARK["vocab"], "rows": B.MARK["rows"], "answers": answers, "work": work}), capture_output=True, text=True, check=True).stdout)
-    bad, n, lowered = [], 0, 0
-    for w, (plain, with_ctx) in zip(work, got):
-        ctx = {**w["ctx"], "rows": B.MARK["rows"].get(w["ctx"]["rows"], [])}
+    mark = B.MARK
+    same, got = json.loads(subprocess.run(["node", "-e", js], input=json.dumps({"vocab": mark["vocab"], "rows": mark["rows"], "sys": mark["sys"], "labels": mark["labels"], "answers": answers, "work": work,
+                                                                              "keys": [c["dx_keys"] for c in B.build(audit=True)[0] if c.get("dx_keys")]}), capture_output=True, text=True, check=True).stdout)
+    bad, n, lowered = ([] if same else [("the page builds another vocabulary from the keys than tools/dxmatch.py",)]), 0, 0
+    by = {id(w): c for w, c in zip(work, cases[::4])}
+    for w, (plain, with_ctx, whole) in zip(work, got):
+        ctx = B.marking_ctx(by[id(w)])
         for a, g in zip(answers, plain):
             n += 1
             if g != M.grade(a, w["key"]):
                 bad.append((a, w["ctx"]["d"], "page " + g, "python " + M.grade(a, w["key"])))
-        for a, g in zip(answers + w["extra"], with_ctx):
-            n += 1
-            py = M.grade(a, w["key"], ctx)
+        for a, g, gw in zip(answers + w["extra"], with_ctx, whole):
+            n += 2
+            py, pw = M.grade(a, w["key"], ctx), M.grade(a, w["key"], None, True)
             lowered += py != M.grade(a, w["key"])
             if g != py:
                 bad.append((a, w["ctx"]["d"], "page " + g, "python " + py, "with the site's other diagnoses"))
+            if gw != pw:
+                bad.append((a, w["ctx"]["d"], "page " + gw, "python " + pw, "read whole"))
     print(f"parity: {len(work)} keys, {n} gradings ({lowered} lowered by the first-diagnosis rule), {len(bad)} disagreements")
     for b in bad[:20]:
         print("  ", b)

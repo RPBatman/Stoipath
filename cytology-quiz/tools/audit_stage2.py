@@ -29,6 +29,24 @@ def trunc(s, n):
     return s if not s or len(s) <= n else s[:n] + " […]"
 
 
+def asked(c):
+    """The category and further accepted categories as the page asks them. scraped() leaves them as the source gives them (the rulings
+    refer to those), but a reviewer must see what residents are asked: no category question for a source's own scheme (basel-urine-01)."""
+    t = {k: c.get(k) for k in ("id", "reporting_system", "answer_category", "accept")}
+    B.tidy_category(t)
+    return t["answer_category"], t["accept"]
+
+
+def work_record(c):
+    """A record as the reviewers' work list shows it."""
+    rec = {k: c.get(k) for k in ("id", "source", "source_url", "title", "organ_system", "reporting_system", "answer_category", "answer_category_raw", "accept",
+                                 "answer_diagnosis", "specimen", "preparation", "stain", "clinical_history", "question", "choices")}
+    rec["answer_category"], rec["accept"] = asked(c)
+    rec["discussion"] = trunc(c.get("discussion"), 2500)
+    rec["image_captions"] = [trunc(im.get("caption"), 240) for im in c["images"]]
+    return rec
+
+
 def main():
     cases = B.scraped()
     by_id = {c["id"]: c for c in cases}
@@ -81,11 +99,7 @@ def main():
                    "question_leak_quote": v["question_leak_quote"], "diagnosis_question_index": v["dx_choice"], "notes": v["notes"]}
         if not (t["confirmed_findings"] or t["unverified_minor_findings"] or rekey or (img and (img["notes"] or "gives_answer" in (img["history_leak"], img["question_leak"])))):
             continue
-        rec = {k: c.get(k) for k in ("id", "source", "source_url", "title", "organ_system", "reporting_system", "answer_category", "answer_category_raw", "accept",
-                                     "answer_diagnosis", "specimen", "preparation", "stain", "clinical_history", "question", "choices")}
-        rec["discussion"] = trunc(c.get("discussion"), 2500)
-        rec["image_captions"] = [trunc(im.get("caption"), 240) for im in c["images"]]
-        items.append({"record": rec, **src_files.get(i, {}), **t, "image_review": img, "rekey_to": rekey})
+        items.append({"record": work_record(c), **src_files.get(i, {}), **t, "image_review": img, "rekey_to": rekey})
     for old in glob.glob(os.path.join(SH, "res_*.json")) + glob.glob(os.path.join(SH, "row_*.json")):
         os.remove(old)
     items.sort(key=lambda it: (it["record"]["source"], it["record"]["id"]))
@@ -107,8 +121,8 @@ def main():
             ms = members.get(key)
             if not ms:
                 continue
-            ex = ms[:2]
-            rows.append({"source": key[0], "reporting_system": key[1], "category_as_in_source": key[2], "category_now": ms[0].get("answer_category"), "also_accepted_now": ms[0].get("accept"),
+            ex, now = ms[:2], asked(ms[0])
+            rows.append({"source": key[0], "reporting_system": key[1], "category_as_in_source": key[2], "category_now": now[0], "also_accepted_now": now[1],
                          "diagnosis": key[3], "n_records": len(ms), "organ_system": ms[0].get("organ_system"), "specimen": ms[0].get("specimen"),
                          "first_review": {k: p.get(k) for k in ("severity", "problem", "suggested_category", "suggested_diagnosis")},
                          "examples": [{"id": c["id"], "image_files": [os.path.join(HERE, im["file"]) for im in c["images"][:4]],
