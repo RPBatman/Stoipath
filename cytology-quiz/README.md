@@ -174,7 +174,13 @@ python3 -I tools/build_quiz_data.py              # data/*/cases.jsonl + audit/ -
 python3 -I tools/build_quiz_data.py --no-audit   # the same without the audit's rulings
 python3 -I tools/package_bundle.py --zip         # standalone folder + zip with only the pictures in use
 python3 -I tools/package_bundle.py out --sources wisc_paris,wisc_milan   # a subset
+python3 -I tools/package_bundle.py --max-px 1600 --zip   # a lighter copy for a team drive (needs Pillow)
 ```
+
+`--max-px N` makes every picture a JPEG of at most N pixels on its long side. A JPEG that already fits is copied as it
+is; the others are re-encoded with their colour profile kept, print (CMYK) colours taken through their profile, and
+anything drawn on transparency put on white. With 1600 the collection is 1.2 GB instead of 2.8 GB (5,688 pictures, 1,217
+of them re-encoded); the zoom then stops at 1600 pixels for those. The full-size build is the reference.
 
 `package_bundle.py`, `make_demo.py` and `tests/build_noaudit.py` write only into a folder that is absent, empty, or an
 earlier output of the same tool (it carries a `.quiz_output` marker). Any other folder is refused before anything is
