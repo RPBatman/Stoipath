@@ -177,10 +177,20 @@ python3 -I tools/package_bundle.py out --sources wisc_paris,wisc_milan   # a sub
 python3 -I tools/package_bundle.py --max-px 1600 --zip   # a lighter copy for a team drive (needs Pillow)
 ```
 
-`--max-px N` makes every picture a JPEG of at most N pixels on its long side. A JPEG that already fits is copied as it
-is; the others are re-encoded with their colour profile kept, print (CMYK) colours taken through their profile, and
-anything drawn on transparency put on white. With 1600 the collection is 1.2 GB instead of 2.8 GB (5,688 pictures, 1,217
-of them re-encoded); the zoom then stops at 1600 pixels for those. The full-size build is the reference.
+`--max-px N` makes every picture a JPEG of at most N pixels on its long side (values below 400 are refused, and so is
+a machine without Pillow or a picture Pillow cannot read, before anything of an earlier run is removed). A JPEG that
+already fits is copied as it is. The others are re-encoded so that they look as the original does in a browser: the
+colour profile is kept, print (CMYK) colours are taken through their profile, a PNG that states its gamma and primaries
+without a profile is converted the way browsers convert it (319 pictures), a picture is turned as its EXIF block says,
+and anything drawn on transparency is put on white (seven teaching pictures carry dark caption text there). With 1600
+the collection is 1.2 GB instead of 2.8 GB (5,688 pictures, 1,217 of them re-encoded); the zoom then stops at 1600
+pixels for those. Every re-encoded picture was compared with its original, and a sample of 50 in Chromium. Not changed:
+104 CMYK JPEGs without a profile (Bethesda cervical atlas and PSC thyroid atlas) fit and are copied; browsers do not
+agree on how to show such a picture, in the full build either, and only Chromium was tried. The full-size build is the
+reference.
+
+Every bundle carries a `README.txt` for the person who receives only the folder: how to open it, that all parts of a
+split download go into one folder, where results are kept, and the terms of use.
 
 `package_bundle.py`, `make_demo.py` and `tests/build_noaudit.py` write only into a folder that is absent, empty, or an
 earlier output of the same tool (it carries a `.quiz_output` marker). Any other folder is refused before anything is

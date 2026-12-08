@@ -7,6 +7,7 @@ Usage: python3 -I tests/tools_safety.py
 """
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -97,6 +98,15 @@ def stub_refusals(tmp):
     # a folder that is a file
     put(os.path.join(tmp, "afile"))
     refused(tmp, "package_bundle output that is a file", tools["package_bundle"] + ["afile"], tmp, tmp)
+    # --max-px: a value that would ruin the pictures, and a machine without Pillow, are refused before anything is built or cleared
+    earlier = os.path.join(tmp, "earlier")
+    for f in ("cases.js", "quiz.html", os.path.join("img", "0123456789ab.jpg")):
+        put(os.path.join(earlier, f))
+    put(os.path.join(earlier, ".quiz_output"), "package_bundle\n")
+    refused(tmp, "package_bundle --max-px 399", tools["package_bundle"] + [earlier, "--max-px", "399"], proj, tmp)
+    put(os.path.join(proj, "tools", "PIL", "__init__.py"), "raise ImportError('no Pillow here')\n")
+    refused(tmp, "package_bundle --max-px without Pillow, over its own earlier output", tools["package_bundle"] + [earlier, "--max-px", "1600", "--zip"], proj, tmp)
+    shutil.rmtree(os.path.join(proj, "tools", "PIL"))
     # the zip beside the folder must not be a foreign file
     put(os.path.join(tmp, "zz.zip"), "not a zip")
     refused(tmp, "package_bundle --zip over a file that is not a zip", tools["package_bundle"] + [os.path.join(tmp, "zz"), "--zip"], proj, tmp)
@@ -146,7 +156,7 @@ def exit_code(fn):
 def direct_checks(tmp):
     """Checks that no run of a tool can reach: a project inside the output folder, and a clear() stopped half-way."""
     od = load_outdir(tmp)
-    names = {"quiz.html", "cases.js", "SOURCES.md", "AUDIT.md"}       # package_bundle's
+    names = {"quiz.html", "cases.js", "SOURCES.md", "AUDIT.md", "README.txt"}       # package_bundle's
     # a parent of the project that would pass every other check: the project is its img/ (its files named like pictures)
     par = os.path.join(tmp, "par")
     for f in ("cases.js", os.path.join("img", "0123456789ab.jpg")):
@@ -204,10 +214,43 @@ def real_runs(tmp):
     r3 = run(args, HERE)
     check(r3.returncode == 2 and os.path.exists(stray), "package_bundle refuses its own folder once a stray file is in img/")
     os.remove(stray)
+    lighter_run(tmp)
     n = os.path.join(tmp, "n")
     for i in (1, 2):
         r = run(["tests/build_noaudit.py", n], HERE)
         check(r.returncode == 0 and os.path.isfile(os.path.join(n, "cases.js")) and os.path.isfile(os.path.join(n, "quiz.html")), f"build_noaudit run {i}" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
+
+
+def lighter_run(tmp):
+    """--max-px: every picture a JPEG no longer than asked, under the names of the full-size run, and the zip equal to the folder."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print("skip package_bundle --max-px (Pillow is not installed)")
+        return
+    full = {os.path.splitext(f)[0] for f in os.listdir(os.path.join(tmp, "b", "img"))}
+    m = os.path.join(tmp, "m")
+    args = ["tools/package_bundle.py", m, "--sources", "wikimedia,librepath", "--max-px", "500", "--zip"]
+    for i in (1, 2):
+        r = run(args, HERE)
+        check(r.returncode == 0, f"package_bundle --max-px run {i}" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
+        if r.returncode:
+            return
+    pics, odd = sorted(os.listdir(os.path.join(m, "img"))), []
+    for f in pics:
+        with Image.open(os.path.join(m, "img", f)) as pic:
+            pic.load()
+            if not (f.endswith(".jpg") and pic.format == "JPEG" and max(pic.size) <= 500 and pic.mode in ("RGB", "L", "CMYK")):
+                odd.append(f"{f} {pic.format} {pic.size} {pic.mode}")
+    check(pics and not odd, f"--max-px 500: {len(pics)} pictures, all JPEG of at most 500 pixels" + (f" (not: {'; '.join(odd[:3])})" if odd else ""))
+    check({os.path.splitext(f)[0] for f in pics} == full, "--max-px keeps the picture names of the full-size run")
+    with open(os.path.join(m, "cases.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    named = set(re.findall(r"img/[0-9a-f]{8,40}\.[a-z0-9]{2,5}", js))      # the pictures shown before the answer are named in clear
+    check(named and named <= {"img/" + f for f in pics}, f"cases.js of the lighter run names only pictures that are there ({len(named)})")
+    names = set(zipfile.ZipFile(m + ".zip").namelist())
+    made = {"m/" + f.replace(os.sep, "/") for f, s in listing(m).items() if s is not None and f != ".quiz_output"}
+    check(names == made and "m/README.txt" in names, f"lighter zip equals the files of the run and holds README.txt ({len(names)})")
 
 
 def demo_run(tmp):
