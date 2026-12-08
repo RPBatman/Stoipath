@@ -344,6 +344,37 @@ def main():
         if v["confidence"] != "high":
             pending.append({"id": i, "kind": "category", "question": v["ask"], "now": f"Source category {was!r}, audit proposed {o.get('set', {}).get('answer_category')!r}; {what}.", "basis": v["basis"]})
 
+    # evidence from outside (audit/evidence.json: a clinical evidence tool, a pathologist) settles what the fact check left open
+    ev, settled = B.read_json(os.path.join(B.AUDIT, "evidence.json"), {}), []
+    for item, e in ev.get("items", {}).items():
+        kind, i, *q = item.split(":")
+        o = case_ov.get(i)
+        if o is None or kind not in ("note", "key", "category"):
+            continue
+        if kind == "note":
+            was = o.get("reader_note_pending") or o.get("reader_note")
+            if e.get("show"):
+                o.pop("reader_note_pending", None)
+                o["reader_note"] = e.get("text") or was
+                what = "note shown" + (", reworded" if e.get("text") and e["text"] != was else " as written")
+            else:
+                if o.pop("reader_note", None):
+                    o["reader_note_pending"] = was
+                what = "note not shown"
+        elif kind == "key":
+            fx = next((x for x in o.get("choices", []) if x["q"] == int(q[0])), None)
+            if not fx:
+                continue
+            fx["answer"] = sorted(e["answer"])
+            what = f"question {int(q[0]) + 1}: key {'/'.join(fx['answer'])}"
+        else:
+            o["accept"] = sorted(e.get("accept", []))
+            what = f"category {o.get('set', {}).get('answer_category') or by_id[i].get('answer_category')}" + (f", {', '.join(o['accept'])} also accepted" if o["accept"] else ", no other accepted")
+        name = {"note": "note", "key": "answer key", "category": "category"}[kind]
+        pending[:] = [p for p in pending if not (p["id"] == i and p["kind"] == name and (kind != "key" or p["now"].startswith(f"Question {int(q[0]) + 1}:")))]
+        fstat["settled with evidence from outside"] += 1
+        settled.append({"item": item, "id": i, "kind": name, "decision": what, "why": e.get("why", ""), "sources": e.get("sources", "")})
+
     # leaks the image reviewers called decisive but the resolver left alone: listed for a manual look
     undecided = []
     for d in results("vis_case_[0-9]*.json"):
@@ -375,7 +406,8 @@ def main():
     with open(os.path.join(B.AUDIT, "findings.jsonl"), "w", encoding="utf-8") as fh:
         for x in finds:
             fh.write(json.dumps(x, ensure_ascii=False) + "\n")
-    json.dump({"external_questions": ext, "undecided_leaks": undecided, "open_duplicate_groups": open_groups, "key_fixes": keyfix, "pending": pending},
+    json.dump({"external_questions": ext, "undecided_leaks": undecided, "open_duplicate_groups": open_groups, "key_fixes": keyfix, "pending": pending,
+               "settled": settled, "evidence_source": ev.get("source", ""), "evidence_caveat": ev.get("not_confirmed_against_primary_text", "")},
               open(os.path.join(A, "apply_notes.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     stats = {"images": {"phase": C(v["p"] for v in dec.values()), "kind": C(v["k"] for v in dec.values()),
                         "kind_by_phase": C(f'{v["k"]} / {v["p"]}' for v in dec.values()),

@@ -60,10 +60,12 @@ def main():
     for cid, q, src, new in notes["key_fixes"]:
         fx = next((x for x in ov["cases"].get(cid, {}).get("choices", []) if x.get("q") == q), {})
         fin = fx.get("answer", src)
-        what = "source key kept: the fact check did not support the change" if sorted(fin) == sorted(src) else \
-            "both answers accepted until confirmed" if set(src) <= set(fin) else "corrected"
+        done = any(x["id"] == cid and x["item"] == f"key:{cid}:{q}" for x in notes.get("settled", []))
+        what = ("source key kept" + ("" if done else ": the fact check did not support the change")) if sorted(fin) == sorted(src) else \
+            ("both answers accepted" + ("" if done else " until confirmed")) if set(src) <= set(fin) else "corrected"
+        what += " (settled with outside evidence)" if done else ""
         key_rows.append((cid, q + 1, ", ".join(src), ", ".join(fin), what))
-    cat_rows = [(p["id"], p["now"]) for p in notes["pending"] if p["kind"] == "category"]
+    cat_rows = [(p["id"], p["now"]) for p in notes["pending"] if p["kind"] == "category"] + [(x["id"], x["decision"] + " (settled with outside evidence)") for x in notes.get("settled", []) if x["kind"] == "category"]
 
     R = []
     R.append("# Audit of the cytology self-assessment collection\n")
@@ -127,8 +129,14 @@ def main():
 
     R.append("## Fact check of the audit's own statements\n")
     R.append(table(["Outcome", "Count"], list(fc.items())) + "\n")
-    R.append(f"The {len(notes['pending'])} statements it could not settle with high confidence are in `OPENEVIDENCE.md`, each as a question that can be pasted into a clinical evidence tool. "
-             f"Notes among them are not shown to residents until confirmed. The reviewers' longer list of {len(notes['external_questions'])} literature questions is in `REVIEWER_QUESTIONS.md`.\n")
+    done = notes.get("settled", [])
+    if done:
+        R.append(f"The fact check left {len(done) + len(notes['pending'])} statements open. {len(done)} of them are settled with evidence from outside (`evidence.json`: {notes.get('evidence_source', '')}) "
+                 f"and {len(notes['pending'])} remain open; `OPENEVIDENCE.md` lists both. A note that was held back is shown to residents only where that evidence supports it, in the wording it supports. "
+                 f"{notes.get('evidence_caveat', '')} The reviewers' longer list of {len(notes['external_questions'])} literature questions is in `REVIEWER_QUESTIONS.md`.\n")
+    else:
+        R.append(f"The {len(notes['pending'])} statements it could not settle with high confidence are in `OPENEVIDENCE.md`, each as a question that can be pasted into a clinical evidence tool. "
+                 f"Notes among them are not shown to residents until confirmed. The reviewers' longer list of {len(notes['external_questions'])} literature questions is in `REVIEWER_QUESTIONS.md`.\n")
 
     R.append("## Typed diagnoses\n")
     R.append(f"Every case now has an answer key for the typed diagnosis ({len(keys)} keys). A key lists the wordings that earn full credit and those that earn partial credit; the marking forgives a spelling slip in a long word "
@@ -159,7 +167,8 @@ def main():
     # questions for a clinical evidence tool
     O = ["# Questions the fact check could not settle\n",
          "Each item is a statement the audit added or changed and could support only with medium confidence from PubMed. The question is worded so that it can be pasted as it stands into a clinical evidence tool such as OpenEvidence. "
-         "“Now” says what the quiz does until the answer is known. To apply an answer, edit `audit/manual.json` (a record's `reader_note`, or its `set` / `accept` / `choices`) and rebuild, or send the answers back with the case ids.\n"]
+         "“Now” says what the quiz does until the answer is known. To apply an answer, add a ruling to `audit/evidence.json` (`key:<case>:<question index>`, `category:<case>` or `note:<case>`), "
+         "then run `tools/audit_apply.py`, `tools/audit_report.py` and `tools/build_quiz_data.py`.\n"]
     KIND_NAME = {"note": "Notes for the reader (held back, not shown to residents)", "answer key": "Answer keys changed against the source", "category": "Categories changed against the source"}
     for kind in ("answer key", "category", "note"):
         items = [p for p in notes["pending"] if p["kind"] == kind]
@@ -172,6 +181,14 @@ def main():
             O.append(f"**Question:** {p['question']}\n")
             O.append(f"**Now:** {p['now']}\n")
             O.append(f"**What the fact check found:** {p['basis']}\n")
+    if not notes["pending"]:
+        O.append("No question is open.\n")
+    if notes.get("settled"):
+        O.append("## Settled\n")
+        O.append(f"{notes.get('evidence_source', '')} The rulings are in `audit/evidence.json`.\n")
+        if notes.get("evidence_caveat"):
+            O.append(notes["evidence_caveat"] + "\n")
+        O.append(table(["Case", "What", "Decision", "Basis", "Sources"], [(f"`{x['id']}`", x["kind"], x["decision"], x["why"], x["sources"]) for x in notes["settled"]]) + "\n")
     open(os.path.join(B.AUDIT, "OPENEVIDENCE.md"), "w", encoding="utf-8").write("\n".join(O))
 
     Q = ["# Literature questions raised by the accuracy reviewers\n",

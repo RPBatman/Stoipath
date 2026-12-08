@@ -150,9 +150,10 @@ determined cheat needs a server that holds the answers and does the marking.
 
 Every picture and every record was reviewed by model agents (no human pathologist): what each picture shows, whether it
 can be shown before the answer, and whether the reference answer, category, history and source questions are right.
-[audit/REPORT.md](audit/REPORT.md) has the method and the numbers; [audit/OPENEVIDENCE.md](audit/OPENEVIDENCE.md) lists
-the points that still need checking, each worded as a question for a clinical evidence tool. The rulings are data
-(`audit/overlay.json`, `audit/dx_keys.json`, `audit/manual.json`) and `tools/build_quiz_data.py` applies them at every
+[audit/REPORT.md](audit/REPORT.md) has the method and the numbers. The 34 statements the audit's own fact check could not
+settle were put to a clinical evidence tool; the answers are in `audit/evidence.json` and
+[audit/OPENEVIDENCE.md](audit/OPENEVIDENCE.md) lists what each one decided. The rulings are data (`audit/overlay.json`,
+`audit/dx_keys.json`, `audit/manual.json`, `audit/evidence.json`) and `tools/build_quiz_data.py` applies them at every
 build, so a ruling can be changed without touching the scraped data.
 
 ## Phone demo
