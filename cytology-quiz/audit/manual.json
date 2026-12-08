@@ -1,0 +1,23 @@
+{
+ "_comment": "Hand-made rulings for the few things the review stages flagged but could not express. tools/audit_apply.py merges this file last.",
+ "images": {
+  "usc_cotm/images/usc-2284_2.jpg": {"p": "drop", "k": "cytology", "why": "the source page shows another case's picture here (solid pseudopapillary neoplasm, usc-2208)"}
+ },
+ "no_crops": ["usc_cotm/images/usc-2284_2.jpg"],
+ "cases": {
+  "cj-17-14": {"caption_order": [2, 1], "note_add": "The source's legends for Figures 1 and 2 are swapped; captions exchanged."},
+  "usc-2767": {"caption_order": [0, 1, 2, 3, 4], "note_add": "The page's captions were attached one image late; realigned (the first image has no caption)."},
+  "cj-22-69": {"cut_history": ["The staining results showed a hypercellular yield", "No neutrophils, epithelioid granulomas"], "note_add": "The history's description of the smear is withheld until the answer."},
+  "bwisc-0068": {"set": {"answer_diagnosis": "Reactive cellular changes associated with radiation (NILM)"}},
+  "bwisc-0069": {"set": {"answer_diagnosis": "Reactive cellular changes associated with radiation (NILM)"}},
+  "bwisc-0145": {"set": {"answer_diagnosis": "Reactive cellular changes associated with radiation (NILM)"}},
+  "bwisc-0070": {"set": {"answer_diagnosis": "Reactive cellular changes associated with an intrauterine device (IUD) (NILM)"}},
+  "bwisc-0071": {"set": {"answer_diagnosis": "Reactive cellular changes associated with an intrauterine device (IUD) (NILM)"}},
+  "bwisc-0072": {"set": {"answer_diagnosis": "Reactive cellular changes associated with an intrauterine device (IUD) (NILM)"}},
+  "lpath-0022": {"set": {"answer_diagnosis": "Calcium oxalate crystals", "specimen": "Urine"}},
+  "lpath-0029": {"set": {"answer_diagnosis": "Monosodium urate crystals (gout)", "organ_system": "Soft tissue / bone", "specimen": "Synovial fluid (polarised light)"}},
+  "euroc-1843-25": {"set": {"answer_diagnosis": "Gardnerella vaginalis (clue cells; shift in flora suggestive of bacterial vaginosis)"}},
+  "euroc-1843-26": {"set": {"answer_diagnosis": "Gardnerella vaginalis (clue cells; shift in flora suggestive of bacterial vaginosis)"}},
+  "euroc-1843-29": {"set": {"answer_diagnosis": "Leptothrix"}}
+ }
+}

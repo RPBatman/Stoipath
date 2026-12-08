@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cytopathology interpretation self-assessment</title>
-<meta name="claude:search" content="A cytopathology self-assessment quiz for pathology residents. Each case shows history and zoomable full-size cytology images; you choose a reporting-system category and a diagnosis, then see the reference answer, discussion and source credit. A results page tracks accuracy by category with confusion matrices. Also called a cytology unknowns quiz or slide self-test.">
+<meta name="claude:search" content="A cytopathology self-assessment quiz for pathology residents. Each case shows history and zoomable cytology images; you type a diagnosis for three points or take it from the options for one, answer the source's further questions, then see the reference answer, teaching images, discussion and source credit. A weekly challenge gives everyone the same cases, with a result line for a leaderboard, and a results page tracks accuracy by category with confusion matrices. Also called a cytology unknowns quiz or slide self-test.">
 <style>
   :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#dedcd6; --acc:#3d5a80;
           --ok:#2e7d4f; --okbg:#e3f2e8; --bad:#b3261e; --badbg:#fbe6e4; --part:#8a6d00; --partbg:#fff4cc; }
@@ -16,8 +16,8 @@
   header button { background:transparent; color:#fff; border:1px solid #ffffff55; }
   main { max-width:1280px; margin:0 auto; padding:18px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
-  h2 { font-size:18px; margin:0 0 10px; } h3 { font-size:15px; margin:14px 0 6px; }
-  button { font:inherit; padding:7px 14px; border-radius:7px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  h2 { font-size:18px; margin:0 0 10px; } h3 { font-size:15px; margin:14px 0 6px; } h4 { font-size:14px; margin:10px 0 4px; }
+  button { font:inherit; padding:7px 14px; border-radius:7px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; min-height:36px; }
   button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
   button:disabled { opacity:.45; cursor:default; }
   .muted { color:var(--mute); } .small { font-size:13px; }
@@ -29,15 +29,18 @@
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .case { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr); gap:16px; }
   .case > div:first-child { position:sticky; top:10px; align-self:start; }
-  @media (max-width:900px) { .case { grid-template-columns:1fr; } .case > div:first-child { position:static; } }
-  .viewer { background:#111; border-radius:10px; position:relative; height:min(68vh,720px); overflow:hidden; cursor:grab; touch-action:none; }
-  .viewer img { position:absolute; left:0; top:0; transform-origin:0 0; user-select:none; -webkit-user-drag:none; max-width:none; }
+  @media (max-width:900px) { .case { grid-template-columns:1fr; } .case > div:first-child { position:static; } .viewer { height:min(52vh,560px) !important; } }
+  /* Pictures cannot be selected, dragged or long-pressed: the viewer box takes every pointer event and thumbnails are backgrounds. */
+  .viewer { background:#111; border-radius:10px; position:relative; height:min(68vh,720px); overflow:hidden; cursor:grab; touch-action:none;
+            user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  .viewer img { position:absolute; left:0; top:0; transform-origin:0 0; max-width:none; pointer-events:none; user-select:none; -webkit-user-drag:none; -webkit-touch-callout:none; }
   .vtools { position:absolute; right:8px; top:8px; display:flex; gap:6px; z-index:2; }
   .vtools button { background:#000a; color:#fff; border-color:#fff4; padding:4px 10px; }
   .vinfo { position:absolute; left:8px; bottom:6px; color:#ddd; font-size:12px; background:#0008; padding:2px 6px; border-radius:4px; }
-  .thumbs { display:flex; gap:6px; margin-top:8px; overflow-x:auto; }
-  .thumbs img { height:64px; border-radius:5px; border:2px solid transparent; cursor:pointer; opacity:.75; }
-  .thumbs img.on { border-color:var(--acc); opacity:1; }
+  .thumbs { display:flex; gap:6px; margin-top:8px; overflow-x:auto; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  .thumbs .th { flex:none; width:86px; height:64px; padding:0; border-radius:5px; border:2px solid transparent; background:#111 center/cover no-repeat; opacity:.75; position:relative; }
+  .thumbs .th.on { border-color:var(--acc); opacity:1; }
+  .thumbs .th.post::after { content:"teaching"; position:absolute; left:0; right:0; bottom:0; font-size:10px; line-height:14px; color:#fff; background:#000a; text-align:center; }
   .meta dt { font-weight:600; font-size:12px; color:var(--mute); text-transform:uppercase; letter-spacing:.03em; margin-top:8px; }
   .meta dd { margin:2px 0 0; }
   .choices { display:grid; gap:6px; margin:6px 0 10px; }
@@ -45,11 +48,17 @@
   .choices button.sel { border-color:var(--acc); box-shadow:0 0 0 2px var(--acc) inset; }
   .choices button.right { background:var(--okbg); border-color:var(--ok); }
   .choices button.wrong { background:var(--badbg); border-color:var(--bad); }
+  .choices.locked button { cursor:default; }
   .srcq { margin:8px 0 12px; } .srcq .q { font-weight:600; font-size:14px; }
+  input[type=text] { width:100%; font:inherit; font-size:16px; padding:9px 10px; border-radius:7px; border:1px solid var(--line); }
+  input[type=text]:focus-visible, button:focus-visible, textarea:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
   textarea { width:100%; font:inherit; padding:8px; border-radius:7px; border:1px solid var(--line); min-height:60px; }
-  .reveal { border-left:4px solid var(--acc); padding-left:12px; }
-  .verdict { padding:6px 10px; border-radius:6px; font-weight:600; display:inline-block; }
+  .reveal { border-left:4px solid var(--acc); padding-left:12px; margin-top:12px; }
+  .verdict { padding:6px 10px; border-radius:6px; font-weight:600; display:inline-block; margin:4px 6px 4px 0; }
   .v-ok { background:var(--okbg); color:var(--ok); } .v-bad { background:var(--badbg); color:var(--bad); } .v-part { background:var(--partbg); color:var(--part); }
+  .pts { font-weight:700; font-variant-numeric:tabular-nums; }
+  .msg { color:var(--bad); min-height:1.2em; margin:6px 0 0; }
+  .note { background:#eef2f7; border:1px solid #cfd9e6; border-radius:8px; padding:8px 12px; font-size:13px; margin:8px 0; }
   .disc { white-space:pre-wrap; max-height:340px; overflow:auto; font-size:14px; }
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th,td { border:1px solid var(--line); padding:4px 7px; text-align:left; }
@@ -59,9 +68,11 @@
   .bar { height:6px; background:#eee; border-radius:3px; overflow:hidden; }
   .bar > i { display:block; height:100%; background:var(--acc); }
   .hidden { display:none !important; }
-  .banner { background:#fff8e1; border:1px solid #f0d98c; border-radius:8px; padding:8px 12px; font-size:13px; }
+  .banner { background:#fff8e1; border:1px solid #f0d98c; border-radius:8px; padding:8px 12px; font-size:13px; margin-bottom:16px; }
+  details > summary { cursor:pointer; font-weight:600; }
   a { color:var(--acc); }
-  kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 4px; font-size:12px; background:#fafafa; }
+  kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 4px; font-size:12px; background:#fafafa; color:var(--ink); }
+  @media print { .viewer, .thumbs { display:none !important; } }
 </style>
 </head>
 <body>
@@ -80,10 +91,25 @@
 
   <!-- SETUP -->
   <section id="vSetup" class="hidden">
+    <div id="noStore" class="banner hidden">This browser is not keeping your results (private window, or storage is blocked). They last only until you close or reload this page.</div>
+    <div class="card" id="chCard">
+      <h2>Weekly challenge</h2>
+      <p class="small muted" id="chText"></p>
+      <div class="row"><button class="primary" id="btnChallenge">Start</button><button id="btnChResult" class="hidden">Show my result</button></div>
+      <details style="margin-top:12px">
+        <summary class="small">Leaderboard (for whoever collects the results)</summary>
+        <p class="small muted">Each participant copies a result line from the challenge result page and sends it to you. Paste the lines here, one per line.
+          The check code catches typing slips and casual edits; it cannot stop a determined cheat, because this page marks answers on the participant's own device.</p>
+        <textarea id="lbIn" rows="4" spellcheck="false" aria-label="Result lines"></textarea>
+        <div class="row" style="margin-top:6px"><button id="btnBoard">Rank</button><span class="small muted" id="lbMsg"></span></div>
+        <div id="lbOut" style="margin-top:8px; overflow-x:auto"></div>
+      </details>
+    </div>
     <div class="card">
-      <h2>Build a self-assessment set</h2>
-      <p class="muted small">History and specimen details are shown first; captions, the diagnosis and the teaching discussion are hidden until you commit an answer.
-        Where the case belongs to a reporting system (Bethesda cervical/thyroid, Milan, Paris, …) you choose the category; you also write a specific diagnosis and grade it against the reference.</p>
+      <h2>Practice set</h2>
+      <p class="small muted">You see the history and the cytology images first. <b>Step 1:</b> type the diagnosis: 3 points if it matches the reference, 2 if it is close.
+        <b>Step 2:</b> the options, where the case has them: the diagnosis is worth 1 point from there, and nothing is asked twice.
+        <b>Step 3:</b> the source's further questions, 1 point each. Captions, teaching images (histology, immunostains, labelled figures), the discussion and the source appear only at the end.</p>
       <div class="grid3">
         <fieldset id="fsSource"><legend>Source</legend></fieldset>
         <fieldset id="fsOrgan"><legend>Organ / site</legend></fieldset>
@@ -93,20 +119,22 @@
       <div class="row">
         <label>Cases: <select id="selN"><option>10</option><option selected>20</option><option>40</option><option>80</option><option value="0">All matching</option></select></label>
         <label class="ck"><input type="checkbox" id="ckMCOnly"> Only cases with a reporting-system category</label>
+        <label class="ck"><input type="checkbox" id="ckKeyOnly"> Only cases whose typed diagnosis is marked automatically</label>
         <label class="ck"><input type="checkbox" id="ckUnseen"> Prefer cases I have not attempted</label>
-        <label class="ck"><input type="checkbox" id="ckMissed"> Only cases I previously missed</label>
+        <label class="ck"><input type="checkbox" id="ckMissed"> Only cases where I dropped points</label>
         <label class="ck"><input type="checkbox" id="ckTimed"> Show timer</label>
       </div>
       <p class="small" id="matchCount"></p>
-      <div class="row"><button class="primary" id="btnStart">Start</button></div>
+      <div class="row"><button class="primary" id="btnStart">Start practice</button></div>
+      <p class="msg small" id="setupMsg" role="status"></p>
     </div>
     <div class="card" id="linkCard">
       <h2>Link-only cases</h2>
-      <p class="muted small">These sources do not permit copying their images or text, so their cases are listed here and open on the original site. Diagnoses are hidden until you click “show”.</p>
+      <p class="muted small">These cases are listed without images, either because the source does not permit copying or because the image could not be downloaded. They open on the original site. Diagnoses are hidden until you click “show”.</p>
       <div class="row"><label>Source: <select id="linkSrc"></select></label><label>Organ: <select id="linkOrg"></select></label></div>
       <div id="linkList" style="margin-top:8px; max-height:420px; overflow:auto"></div>
     </div>
-    <div class="banner">For education only. Images and case text are the property of their sources (the Bethesda System online atlas, University of Wisconsin–Madison / American Society of Cytopathology; the Papanicolaou Society of Cytopathology). Each case links back to its original page and carries the source's credit line. Not for diagnosis.</div>
+    <div class="banner">For education only. Not for diagnosis. Images and case text are the property of their sources; each case shows its source's credit line and a link to the original page after you answer.</div>
   </section>
 
   <!-- CASE -->
@@ -114,8 +142,8 @@
     <div class="case">
       <div>
         <div class="viewer" id="viewer">
-          <img id="mainImg" alt="">
-          <div class="vtools"><button id="zIn" title="Zoom in (+)">+</button><button id="zOut" title="Zoom out (−)">−</button><button id="zFit" title="Fit (0)">Fit</button><button id="z100" title="Actual pixels (1)">1:1</button><a id="zOrig" target="_blank" rel="noopener"><button title="Open original file">↗</button></a></div>
+          <img id="mainImg" alt="" draggable="false">
+          <div class="vtools"><button id="zIn" title="Zoom in (+)">+</button><button id="zOut" title="Zoom out (−)">−</button><button id="zFit" title="Fit (0)">Fit</button><button id="z100" title="Actual pixels">1:1</button></div>
           <div class="vinfo" id="vinfo"></div>
         </div>
         <div class="thumbs" id="thumbs"></div>
@@ -125,31 +153,57 @@
         <div class="card">
           <div class="row small muted"><span id="caseNo"></span><span class="sp" style="flex:1"></span><span id="timer"></span></div>
           <dl class="meta" id="meta"></dl>
-          <div id="answerBox">
-            <h3 id="mcLabel">Category</h3>
-            <div class="choices" id="choices"></div>
-            <div id="srcQs"></div>
-            <h3>Your diagnosis / interpretation</h3>
-            <textarea id="txtDx" placeholder="e.g. Papillary thyroid carcinoma; or key features and differential"></textarea>
-            <div class="row" style="margin-top:8px">
-              <button class="primary" id="btnSubmit">Commit answer <kbd>Enter</kbd></button>
-              <button id="btnSkip">Skip</button>
-              <button id="btnEnd2">Finish session</button>
+
+          <div id="stepType">
+            <h3 id="typeH">Step 1 · Name the diagnosis</h3>
+            <p class="small muted" id="typeHint"></p>
+            <input type="text" id="txtDx" maxlength="140" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your diagnosis" aria-labelledby="typeH">
+            <div class="row" style="margin-top:8px" id="typeBtns">
+              <button class="primary" id="btnTyped">Submit diagnosis <kbd>Enter</kbd></button>
+              <button id="btnNoType">I cannot name it</button>
             </div>
+            <div id="typedVerdict" role="status"></div>
           </div>
+
+          <div id="stepDx" class="hidden">
+            <h3 id="dxH">Step 2 · Choose from the options</h3>
+            <div id="catBox"><h4 id="mcLabel">Category</h4><div class="choices" id="choices"></div></div>
+            <div id="dxQs"></div>
+            <div class="row" id="dxBtns"><button class="primary" id="btnDx">Commit answer <kbd>Enter</kbd></button></div>
+          </div>
+
+          <div id="refBox" class="reveal hidden">
+            <div id="verdicts" role="status"></div>
+            <h3>Reference answer</h3>
+            <div id="refCat"></div>
+            <div id="refDx" style="font-weight:600"></div>
+            <div id="refSrc" class="small muted"></div>
+            <div id="yourDx" class="small muted"></div>
+          </div>
+
+          <div id="stepFollow" class="hidden">
+            <h3>Further questions from the source</h3>
+            <p class="small muted">1 point each. The teaching images and the discussion follow.</p>
+            <div id="followQs"></div>
+            <div class="row" id="followBtns"><button class="primary" id="btnFollow">Commit answers <kbd>Enter</kbd></button><button id="btnNoFollow">Leave them out</button></div>
+          </div>
+
+          <p class="msg small" id="caseMsg" role="status"></p>
+          <div class="row" id="leaveBtns"><button id="btnSkip">Skip case</button><button id="btnEnd2">Finish session</button></div>
+
           <div id="revealBox" class="hidden">
             <div class="reveal">
-              <div id="mcVerdict"></div>
-              <h3>Reference answer</h3>
-              <div id="refCat"></div>
-              <div id="refDx" style="font-weight:600"></div>
-              <div id="yourDx" class="small muted"></div>
-              <h3>Grade your diagnosis</h3>
-              <div class="row" id="selfGrade">
-                <button data-g="2">Correct <kbd>1</kbd></button>
-                <button data-g="1">Partly <kbd>2</kbd></button>
-                <button data-g="0">Missed <kbd>3</kbd></button>
+              <div id="selfBox" class="hidden">
+                <h4 id="selfH"></h4>
+                <div class="row" id="selfGrade">
+                  <button data-g="2">Same diagnosis</button>
+                  <button data-g="1">Close</button>
+                  <button data-g="0">Wrong</button>
+                </div>
+                <p class="small muted">Answers you mark yourself are flagged as self-marked in your results. The weekly challenge has none.</p>
               </div>
+              <div id="withheld" class="small"></div>
+              <div id="notes"></div>
               <h3 id="discH">Discussion</h3>
               <div class="disc" id="disc"></div>
               <p class="small muted" id="credit"></p>
@@ -164,54 +218,213 @@
   <!-- RESULTS -->
   <section id="vStats" class="hidden">
     <div class="card"><h2 id="statsTitle">Performance</h2><div id="statsSummary"></div></div>
+    <div class="card hidden" id="chResultCard"><h2>Challenge result line</h2>
+      <p class="small muted">Add a name, copy the line and send it to whoever keeps the leaderboard.</p>
+      <div class="row"><label>Name or initials: <input type="text" id="chName" maxlength="24" autocomplete="off" style="width:14em"></label></div>
+      <textarea id="chResultArea" readonly rows="2" style="margin-top:8px" aria-label="Result line"></textarea>
+      <div class="row"><button id="btnCopyResult">Copy result line</button><span class="small muted" id="copyMsg" role="status"></span></div></div>
     <div class="card"><h2>By reporting-system category</h2><div id="statsCat"></div></div>
     <div class="card"><h2>Confusion matrices (rows: reference, columns: your answer)</h2><div id="statsCM"></div></div>
     <div class="card"><h2>By organ / site</h2><div id="statsOrgan"></div></div>
-    <div class="card"><h2>Missed cases</h2><div id="statsMissed"></div></div>
-    <div class="card row"><button id="btnCSV">Export attempts (CSV)</button><button id="btnReset">Erase my attempt history</button></div>
+    <div class="card"><h2>Cases where you dropped points</h2><div id="statsMissed"></div></div>
+    <div class="card"><div class="row"><button id="btnCSV">Export attempts (CSV)</button><button id="btnCopyCSV">Copy as CSV</button><button id="btnReset">Erase my attempt history</button><span class="small muted" id="csvMsg" role="status"></span></div>
+      <textarea id="csvArea" class="hidden" readonly rows="4" style="margin-top:8px" aria-label="Attempts as CSV"></textarea></div>
   </section>
 </main>
 <script src="cases.js"></script>
 <script>
 "use strict";
-const CASES = (window.CASES || []).filter(c => c.images && c.images.length);
+{
+/* ---------- data ---------- */
+const META = window.QUIZ_META || {};
+const CASES = (window.CASES || []).filter(c => c.pre && c.pre.length);
 const byId = Object.fromEntries(CASES.map(c => [c.id, c]));
-const LS = "cytoquiz.attempts.v1";
+const OPTIONS = META.options || {};                                   // reporting system -> its categories, in order
+const LS = "cytoquiz.attempts.v1", LSC = "cytoquiz.challenge.v2", LSN = "cytoquiz.name.v1";
+const P_TYPED = 3, P_CLOSE = 2, P_OPTION = 1, CH_N = 20;
+const LET = "ABCDEFGHIJKLMNOP";
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 const SRC_NAME = { bethesda_cervical:"Bethesda cervical atlas (UW–Madison / ASC)", papsoc_atlas:"Papanicolaou Society thyroid image atlas", papsoc_cotm:"Papanicolaou Society case of the month",
-  iac:"International Academy of Cytology", efcs:"European Federation of Cytology Societies", bac:"British Association for Cytopathology", eurocytology:"Eurocytology (EU cervical cytology training)",
+  iac:"International Academy of Cytology", efcs:"European Federation of Cytology Societies", bac:"British Association for Cytopathology", eurocytology:"Eurocytology (EFCS e-learning)",
   nus_pathweb:"NUS PathWeb cytopathology", sg_cytoquiz:"Society of Cytology Singapore / Cytoweb", jhu_unknowns:"Johns Hopkins cytopathology unknowns", bccancer:"BC Cancer CytoSleuth",
   usc_cotm:"USC cytopathology case of the month", arup:"ARUP case reports", ucsf:"UCSF cytology case of the week", peir:"UAB PEIR", librepath:"Libre Pathology", wikimedia:"Wikimedia Commons",
-  wisc_paris:"Paris System atlas (UW–Madison / ASC)", wisc_milan:"Milan System atlas (UW–Madison)", wisc_thyroid:"Bethesda thyroid atlas (UW–Madison)", iarc_cervix:"IARC cervical cytology atlas", iarc_breast:"IARC breast atlas (FNAC cases)",
-  cytojournal:"CytoJournal quiz cases", basel:"University of Basel cytology quizzes", asc:"American Society of Cytopathology" };
-const ORDER = {
-  "Bethesda (cervical)": ["Unsatisfactory for evaluation","NILM","NILM: endometrial cells (age threshold)","ASC-US","ASC-H","LSIL","HSIL","Squamous cell carcinoma","Atypical glandular cells (AGC)","Adenocarcinoma in situ (AIS)","Adenocarcinoma","Other malignant neoplasm"],
-  "Bethesda (thyroid)": ["I. Nondiagnostic","II. Benign","III. Atypia of undetermined significance (AUS)","IV. Follicular neoplasm","V. Suspicious for malignancy","VI. Malignant"],
-  "Milan": ["I. Non-diagnostic","II. Non-neoplastic","III. AUS","IVA. Benign neoplasm","IVB. SUMP","V. Suspicious for malignancy","VI. Malignant"],
-  "Papanicolaou Society (pancreaticobiliary)": ["Nondiagnostic","Negative (for malignancy)","Atypical","Neoplastic: benign","Neoplastic: other","Suspicious (for malignancy)","Positive/malignant"],
-  "Papanicolaou Society (respiratory)": ["Nondiagnostic","Negative (for malignancy)","Atypical","Neoplastic (benign neoplasm or low-grade carcinoma)","Suspicious for malignancy","Positive for malignancy"],
-  "International System (serous fluid)": ["Nondiagnostic (ND)","Negative for malignancy (NFM)","Atypia of undetermined significance (AUS)","Suspicious for malignancy (SFM)","Malignant (MAL)","Malignant (MAL), primary","Malignant (MAL), secondary"],
-  "IAC Yokohama": ["Insufficient/inadequate","Benign","Atypical","Suspicious of malignancy","Malignant"],
-  "WHO lung cytology": ["Insufficient/inadequate/non-diagnostic","Benign","Atypical","Suspicious for malignancy","Malignant"],
-  "IAC Sydney": ["Inadequate/non-diagnostic","Benign","Atypical","Suspicious","Malignant"],
-  "Paris": ["Non-diagnostic","Negative for HGUC (NHGUC)","Atypical urothelial cells (AUC)","Suspicious for HGUC (SHGUC)","HGUC","Low-grade urothelial neoplasm (LGUN)","Other malignancies"],
-};
-// Category options per system = canonical order plus any other categories present in the data.
-const OPTIONS = {};
-for (const c of CASES) if (c.reporting_system && c.answer_category) (OPTIONS[c.reporting_system] ??= new Set()).add(c.answer_category);
-for (const s in OPTIONS) {
-  const known = ORDER[s] || [];
-  OPTIONS[s] = [...known, ...[...OPTIONS[s]].filter(x => !known.includes(x)).sort()];
-}
-const hasMC = c => !!(c.reporting_system && c.answer_category && OPTIONS[c.reporting_system] && OPTIONS[c.reporting_system].length >= 3);
+  wisc_paris:"Paris System atlas (UW–Madison / ASC)", wisc_milan:"Milan System atlas (UW–Madison / ASC)", wisc_thyroid:"Bethesda thyroid atlas (UW–Madison)", iarc_cervix:"IARC cervical cytology atlas", iarc_breast:"IARC breast atlas (FNAC cases)",
+  cytojournal:"CytoJournal", basel:"University of Basel cytology quizzes", asc:"American Society of Cytopathology" };
 
-let attempts = [];
-try { attempts = JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) { attempts = []; }
-const save = () => { try { localStorage.setItem(LS, JSON.stringify(attempts)); } catch (e) {} };
-let session = null; // {ids, i, results:[], start}
+/* The answer half of each case (reference answer, answer key, captions, teaching images, discussion, source) is stored scrambled in cases.js,
+   so that it cannot be read off the file at a glance. It is unscrambled when the case opens. This deters; it is not security. */
+const hiddenOf = new Map();
+function H(c) {
+  if (hiddenOf.has(c.id)) return hiddenOf.get(c.id);
+  let h = c.o || {};
+  if (c.z) try {
+    const raw = atob(c.z), n = raw.length, out = new Uint8Array(n);
+    let x = 2166136261;
+    for (const b of new TextEncoder().encode(c.id)) x = Math.imul(x ^ b, 16777619) >>> 0;
+    x = x || 0x9E3779B9;
+    for (let i = 0; i < n; i += 4) {
+      x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x >>>= 0;
+      for (let k = 0; k < 4 && i + k < n; k++) out[i + k] = raw.charCodeAt(i + k) ^ (x >>> 8 * k & 255);
+    }
+    h = JSON.parse(new TextDecoder().decode(out));
+  } catch (e) { h = {}; }
+  hiddenOf.set(c.id, h);
+  return h;
+}
+const isRight = (q, k) => [].concat(q.answer).some(a => LET[k] === String(a).trim().toUpperCase().charAt(0));
+
+/* ---------- storage: results stay in memory when the browser refuses to keep them ---------- */
+let storageOK = true;
+try { localStorage.setItem("cytoquiz.probe", "1"); localStorage.removeItem("cytoquiz.probe"); } catch (e) { storageOK = false; }
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch (e) { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { storageOK = false; $("#noStore").classList.remove("hidden"); return false; } };
+const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+let attempts = load(LS, []);
+if (!Array.isArray(attempts)) attempts = [];
+attempts = attempts.filter(isObj);
+const save = () => store(LS, attempts);
+const ptsOf = r => r.max != null ? r.pts : (r.score || 0);          // records saved before points existed carry a 0..1 score
+const maxOf = r => r.max != null ? r.max : 1;
+const dropped = r => ptsOf(r) < maxOf(r);
+let session = null; // {mode, ids, i, results:[], week}
 
 function show(v) { for (const id of ["vSetup","vCase","vStats"]) $("#"+id).classList.toggle("hidden", id !== v); window.scrollTo(0,0); }
+
+/* dxmatch:start */
+/* Marking of a typed diagnosis against a case's answer key; the same algorithm as tools/dxmatch.py (tools/audit_dxkeys.py --parity compares the two).
+   A key is {f:[alternative,...], p:[alternative,...]}: f earns full credit, p partial. An alternative is a list of terms that must all be present;
+   a term lists synonyms separated by "|" (a synonym of several words needs each word); a term that starts with "!" must be absent.
+   Words that follow "no", "not", "without", "rule out" ... up to the next comma are read as denied. */
+const CUES = new Set(["no", "not", "without", "negative", "absent", "absence", "exclude", "excluded", "excludes", "excluding", "unlikely", "never", "nor"]);
+const RE_CLAUSE = /[,:()\[\]\/]|\s(?:but|with|however|favou?r|favou?ring|showing|and)\s/;
+const RE_FIRST = /\s+(?:vs\.?|versus)\s+|[;?]/;
+function fold(s) {
+  s = String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  s = s.replace(/\br\/o\b|\brule[sd]? out\b/g, " exclude ");
+  return s.split("not otherwise specified").join(" nos ").split("c/w").join(" consistent with ");
+}
+function words(s) {
+  const t = s.replace(/[^a-z0-9]+/g, " ").split(" ").filter(Boolean), out = [];
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === "non" && i + 1 < t.length) { out.push("non" + t[i + 1]); i++; } else out.push(t[i]);
+  }
+  return out;
+}
+function readAnswer(answer) {
+  let s = fold(answer).split(RE_FIRST)[0];                              // of several diagnoses only the first counts
+  if (!words(s).some(w => CUES.has(w))) s = s.split(/\s+or\s+/)[0];
+  const pos = [], every = [];
+  for (const clause of (" " + s + " ").split(RE_CLAUSE)) {
+    let denied = false;
+    for (const w of words(clause)) { every.push(w); if (!denied) pos.push(w); if (CUES.has(w)) denied = true; }
+  }
+  return [pos, every];
+}
+const stem = w => w.length > 4 && w.endsWith("s") && !/(ss|is|us)$/.test(w) ? w.slice(0, -1) : w;
+function lev(a, b, cap) {
+  if (Math.abs(a.length - b.length) > cap) return cap + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row.push(Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    prev = row;
+  }
+  return prev[b.length];
+}
+function wordHit(x, toks) {
+  x = stem(x);
+  const slack = x.length >= 11 ? 2 : x.length >= 5 ? 1 : 0;             // spelling slips forgiven in longer words
+  return toks.some(t => { t = stem(t);
+    return t === x || (slack > 0 && lev(t, x, slack) <= slack) || (t.length >= 6 && x.startsWith(t) && t.length >= 0.6 * x.length); });
+}
+function termHit(term, pos, every) {
+  return term.split("|").some(syn => { const w = words(fold(syn)); return w.length > 0 && w.every(x => wordHit(x, w.some(y => CUES.has(y)) ? every : pos)); });
+}
+function altHit(alt, pos, every) {
+  const need = alt.filter(t => !t.startsWith("!"));
+  return need.length > 0 && need.every(t => termHit(t, pos, every)) && !alt.some(t => t.startsWith("!") && termHit(t.slice(1), pos, every));
+}
+function gradeTyped(answer, key) {
+  const [pos, every] = readAnswer(answer);
+  if (!every.length) return "none";
+  if ((key.f || []).some(a => altHit(a, pos, every))) return "full";
+  if ((key.p || []).some(a => altHit(a, pos, every))) return "partial";
+  return "none";
+}
+/* dxmatch:end */
+
+/* ---------- weekly challenge: the same cases for everyone, one attempt each, nothing self-marked ---------- */
+function isoWeek(d = new Date()) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return `${t.getUTCFullYear()}-W${String(Math.ceil(((t - y0) / 864e5 + 1) / 7)).padStart(2, "0")}`;
+}
+function seeded(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+  return () => { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
+function shuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const chEligible = CASES.filter(c => c.typed === "key").map(c => c.id).sort();     // only cases whose typed diagnosis is marked automatically
+const chSets = {};
+const chN = Math.min(CH_N, Math.floor(chEligible.length / 4));      // never more than a quarter of the collection
+const chSet = week => chSets[week] ??= shuffle(chEligible.slice(), seeded("cyto-" + week)).slice(0, chN);
+// State per week: done = finished cases; open = cases already seen (time first opened, typed answer once committed), so that a reload cannot buy a second look.
+let CH = load(LSC, {});
+if (!isObj(CH)) CH = {};
+function chGet(week) {
+  if (storageOK) { const a = load(LSC, null); if (isObj(a)) CH = a; }
+  const s = isObj(CH[week]) ? CH[week] : (CH[week] = {});
+  if (!isObj(s.done)) s.done = {};
+  if (!isObj(s.open)) s.open = {};
+  return s;
+}
+function chPut() { for (const k of Object.keys(CH).sort().slice(0, -4)) delete CH[k]; store(LSC, CH); }
+const chResults = week => { const s = chGet(week); return chSet(week).map(id => s.done[id]).filter(Boolean); };
+const chOn = chN >= 5;
+const chPending = () => { if (!chOn) return new Set(); const w = isoWeek(), s = chGet(w); return new Set(chSet(w).filter(id => !s.done[id])); };   // kept out of practice until done
+function renderChallenge() {
+  $("#noStore").classList.toggle("hidden", storageOK);
+  if (!chOn) { $("#chCard").classList.add("hidden"); return; }
+  const w = isoWeek(), s = chGet(w), ids = chSet(w), n = ids.filter(id => s.done[id]).length;
+  $("#chText").textContent = `Week ${w}: ${ids.length} cases, the same for everyone who opens this quiz this week, one attempt each. ` +
+    `Typed diagnoses are marked automatically (${P_TYPED} points, ${P_CLOSE} if close, ${P_OPTION} from the options); nothing is self-marked, and the source of a case stays hidden until you have answered. ` +
+    `The clock of a case starts when it first opens. These cases stay out of practice sets until you have done them. ` + (n ? `You have done ${n} of ${ids.length}.` : "");
+  $("#btnChallenge").textContent = n === 0 ? "Start this week's challenge" : n < ids.length ? "Resume" : "Done for this week";
+  $("#btnChallenge").disabled = n >= ids.length;
+  $("#btnChResult").classList.toggle("hidden", n === 0);
+}
+function startChallenge() {
+  const w = isoWeek(), s = chGet(w), ids = chSet(w).filter(id => !s.done[id]);
+  if (!ids.length) return;
+  session = { mode:"challenge", week: w, ids, i: 0, results: [] };
+  renderCase();
+}
+// Result line and leaderboard. The check code is a plain hash: it catches slips and casual edits only.
+const checkCode = s => { let h = 2166136261; for (const b of new TextEncoder().encode("cq1:" + s)) h = Math.imul(h ^ b, 16777619) >>> 0; return h.toString(16).toUpperCase().padStart(8, "0").slice(0, 6); };
+function resultLine(week) {
+  const L = chResults(week), pts = L.reduce((s, r) => s + ptsOf(r), 0), max = L.reduce((s, r) => s + maxOf(r), 0), secs = L.reduce((s, r) => s + (r.secs || 0), 0);
+  const name = $("#chName").value.replace(/[|#\r\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 24) || "anonymous";
+  const body = `Cytology weekly challenge ${week} | ${name} | ${pts}/${max} points | ${L.length}/${chSet(week).length} cases | ${L.filter(r => r.tRes === "full").length} named unaided | ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  return `${body} | #${checkCode(body)}`;
+}
+const RE_LINE = /Cytology weekly challenge (\d{4}-W\d{2}) \| ([^|]{1,40}) \| (\d+)\/(\d+) points \| (\d+)\/(\d+) cases \| (\d+) named unaided \| (\d+):(\d\d) \| #([0-9A-Fa-f]{6})/;
+function board() {
+  const lines = $("#lbIn").value.split(/\r?\n/).map(l => l.trim()).filter(Boolean), rows = new Map();
+  let bad = 0;
+  for (const l of lines) {
+    const m = RE_LINE.exec(l);
+    if (!m) { bad++; continue; }
+    const body = m[0].slice(0, m[0].lastIndexOf(" | #"));
+    rows.set(m[1] + "|" + m[2].trim().toLowerCase(), { week: m[1], name: m[2].trim(), pts: +m[3], max: +m[4], n: +m[5], total: +m[6], full: +m[7], secs: +m[8] * 60 + +m[9], ok: checkCode(body) === m[10].toUpperCase() });
+  }
+  const R = [...rows.values()].sort((a, b) => b.week.localeCompare(a.week) || b.pts - a.pts || a.secs - b.secs);
+  $("#lbMsg").textContent = `${R.length} result${R.length === 1 ? "" : "s"}` + (bad ? `, ${bad} line${bad === 1 ? "" : "s"} not recognised` : "") + (lines.length > R.length + bad ? ", later lines replace earlier ones of the same name" : "");
+  let rank = 0, wk = null;
+  $("#lbOut").innerHTML = R.length ? `<table><tr><th>Week</th><th>#</th><th>Name</th><th>Points</th><th>Cases</th><th>Named unaided</th><th>Time</th><th>Check</th></tr>` + R.map(r => {
+    rank = r.week === wk ? rank + 1 : 1; wk = r.week;
+    return `<tr><td>${esc(r.week)}</td><td class="num">${rank}</td><td>${esc(r.name)}</td><td class="num">${r.pts} / ${r.max}</td><td class="num">${r.n} / ${r.total}</td><td class="num">${r.full}</td>` +
+      `<td class="num">${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, "0")}</td><td>${r.ok ? "ok" : `<b style="color:var(--bad)">line was altered</b>`}</td></tr>`; }).join("") + `</table>` : "";
+}
 
 /* ---------- setup ---------- */
 function facet(fsId, key, nameFn) {
@@ -224,184 +437,330 @@ function facet(fsId, key, nameFn) {
   fs.addEventListener("click", e => { if (e.target.dataset.all || e.target.dataset.none) { e.preventDefault(); fs.querySelectorAll("input").forEach(i => i.checked = !!e.target.dataset.all); updateCount(); } });
   fs.addEventListener("change", updateCount);
 }
-const checked = id => new Set([...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value));
+const checked = id => new Set($$(`#${id} input:checked`).map(i => i.value));
 function pool() {
-  const S = checked("fsSource"), O = checked("fsOrgan"), R = checked("fsSystem");
-  const missed = new Set(attempts.filter(a => a.score < 1).map(a => a.id));
-  const passedLater = new Set(attempts.filter(a => a.score >= 1).map(a => a.id));
-  return CASES.filter(c => S.has(c.source || "(unspecified)") && O.has(c.organ_system || "(unspecified)") && R.has(c.reporting_system || "(unspecified)")
-    && (!$("#ckMCOnly").checked || hasMC(c))
-    && (!$("#ckMissed").checked || (missed.has(c.id))));
+  const So = checked("fsSource"), O = checked("fsOrgan"), R = checked("fsSystem"), hold = chPending();
+  const last = {}; for (const a of attempts) last[a.id] = a;
+  return CASES.filter(c => !hold.has(c.id) && So.has(c.source || "(unspecified)") && O.has(c.organ_system || "(unspecified)") && R.has(c.reporting_system || "(unspecified)")
+    && (!$("#ckMCOnly").checked || c.cat) && (!$("#ckKeyOnly").checked || c.typed === "key")
+    && (!$("#ckMissed").checked || (last[c.id] && dropped(last[c.id]))));
 }
-function updateCount() { $("#matchCount").textContent = `${pool().length} matching cases (${CASES.length} total).`; }
-function shuffle(a) { for (let i=a.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function updateCount() { $("#matchCount").textContent = `${pool().length} matching cases (${CASES.length} total).`; $("#setupMsg").textContent = ""; }
 function start() {
   let p = shuffle(pool());
-  if (!p.length) { alert("No cases match the filters."); return; }
+  if (!p.length) { $("#setupMsg").textContent = "No cases match these filters."; return; }
   if ($("#ckUnseen").checked) { const seen = new Set(attempts.map(a => a.id)); p.sort((a,b) => seen.has(a.id) - seen.has(b.id)); }
   const n = +$("#selN").value || p.length;
-  session = { ids: p.slice(0, n).map(c => c.id), i: 0, results: [], start: Date.now() };
+  session = { mode:"practice", ids: p.slice(0, n).map(c => c.id), i: 0, results: [] };
   renderCase();
 }
 
 /* ---------- viewer ---------- */
-const V = { s:1, x:0, y:0, drag:null };
+const V = { s:1, x:0, y:0, fit:true, w:0, h:0 };
 const img = $("#mainImg"), viewer = $("#viewer");
-function applyT() { img.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.s})`; $("#vinfo").textContent = `${img.naturalWidth}×${img.naturalHeight}px · ${Math.round(V.s*100)}%`; }
-function fit() { const r = viewer.getBoundingClientRect(); if (!img.naturalWidth) return; V.s = Math.min(r.width/img.naturalWidth, r.height/img.naturalHeight); V.x = (r.width - img.naturalWidth*V.s)/2; V.y = (r.height - img.naturalHeight*V.s)/2; applyT(); }
-function zoomAt(f, cx, cy) { const r = viewer.getBoundingClientRect(); cx ??= r.width/2; cy ??= r.height/2; const ns = Math.max(0.05, Math.min(8, V.s*f)); V.x = cx - (cx - V.x)*ns/V.s; V.y = cy - (cy - V.y)*ns/V.s; V.s = ns; applyT(); }
+function applyT() { img.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.s})`; $("#vinfo").textContent = img.naturalWidth ? `${img.naturalWidth}×${img.naturalHeight}px · ${Math.round(V.s*100)}%` : ""; }
+function fit() { const r = viewer.getBoundingClientRect(); if (!img.naturalWidth || !r.width) return; V.s = Math.min(r.width/img.naturalWidth, r.height/img.naturalHeight); V.x = (r.width - img.naturalWidth*V.s)/2; V.y = (r.height - img.naturalHeight*V.s)/2; V.fit = true; V.w = r.width; V.h = r.height; applyT(); }
+function zoomAt(f, cx, cy) { const r = viewer.getBoundingClientRect(); cx ??= r.width/2; cy ??= r.height/2; const ns = Math.max(0.05, Math.min(8, V.s*f)); V.x = cx - (cx - V.x)*ns/V.s; V.y = cy - (cy - V.y)*ns/V.s; V.s = ns; V.fit = false; applyT(); }
 img.addEventListener("load", fit);
 viewer.addEventListener("wheel", e => { e.preventDefault(); const r = viewer.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1/1.15, e.clientX - r.left, e.clientY - r.top); }, { passive:false });
 const ptrs = new Map();
-viewer.addEventListener("pointerdown", e => { if (e.target.closest(".vtools")) return; viewer.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY}); viewer.style.cursor = "grabbing"; });
+viewer.addEventListener("pointerdown", e => { if (e.target.closest(".vtools")) return; try { viewer.setPointerCapture(e.pointerId); } catch (x) {} ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY}); viewer.style.cursor = "grabbing"; });
 viewer.addEventListener("pointermove", e => {
   if (!ptrs.has(e.pointerId)) return;
-  const prev = ptrs.get(e.pointerId);
-  if (ptrs.size === 2) {
-    const [a, b] = [...ptrs.values()]; const d0 = Math.hypot(a.x-b.x, a.y-b.y);
-    ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
-    const [c, d] = [...ptrs.values()]; const d1 = Math.hypot(c.x-d.x, c.y-d.y);
-    const r = viewer.getBoundingClientRect(); if (d0 > 0) zoomAt(d1/d0, (c.x+d.x)/2 - r.left, (c.y+d.y)/2 - r.top);
+  const prev = ptrs.get(e.pointerId), now = {x:e.clientX, y:e.clientY};
+  if (ptrs.size >= 2) {                                        // pinch with the first two fingers; further fingers are ignored
+    const two = [...ptrs.keys()].slice(0, 2);
+    if (!two.includes(e.pointerId)) { ptrs.set(e.pointerId, now); return; }
+    const [a, b] = two.map(i => ptrs.get(i)); const d0 = Math.hypot(a.x-b.x, a.y-b.y);
+    ptrs.set(e.pointerId, now);
+    const [c, d] = two.map(i => ptrs.get(i)); const d1 = Math.hypot(c.x-d.x, c.y-d.y);
+    const r = viewer.getBoundingClientRect();
+    V.x += (c.x+d.x)/2 - (a.x+b.x)/2; V.y += (c.y+d.y)/2 - (a.y+b.y)/2;
+    if (d0 > 0) zoomAt(d1/d0, (c.x+d.x)/2 - r.left, (c.y+d.y)/2 - r.top); else applyT();
     return;
   }
-  V.x += e.clientX - prev.x; V.y += e.clientY - prev.y; ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY}); applyT();
+  V.x += now.x - prev.x; V.y += now.y - prev.y; V.fit = false; ptrs.set(e.pointerId, now); applyT();
 });
 const up = e => { ptrs.delete(e.pointerId); if (!ptrs.size) viewer.style.cursor = "grab"; };
 viewer.addEventListener("pointerup", up); viewer.addEventListener("pointercancel", up);
-viewer.addEventListener("dblclick", e => { const r = viewer.getBoundingClientRect(); zoomAt(2, e.clientX - r.left, e.clientY - r.top); });
+viewer.addEventListener("dblclick", e => { if (e.target.closest(".vtools")) return; const r = viewer.getBoundingClientRect(); zoomAt(2, e.clientX - r.left, e.clientY - r.top); });
+// No copy, save or drag of pictures from the page (a screenshot cannot be prevented).
+for (const el of [viewer, $("#thumbs")]) for (const ev of ["contextmenu", "dragstart", "copy", "selectstart"]) el.addEventListener(ev, e => e.preventDefault());
 $("#zIn").onclick = () => zoomAt(1.4); $("#zOut").onclick = () => zoomAt(1/1.4); $("#zFit").onclick = fit;
 $("#z100").onclick = () => { const r = viewer.getBoundingClientRect(); zoomAt(1/V.s, r.width/2, r.height/2); };
-window.addEventListener("resize", () => { if (!$("#vCase").classList.contains("hidden")) fit(); });
-function showImage(c, k) {
-  const im = c.images[k];
-  img.src = im.file; $("#zOrig").href = im.file;
-  document.querySelectorAll("#thumbs img").forEach((t, j) => t.classList.toggle("on", j === k));
+window.addEventListener("resize", () => {                       // keep the zoom and the centre when the window changes (a phone keyboard opening, a rotation)
+  if ($("#vCase").classList.contains("hidden")) return;
+  if (V.fit) return fit();
+  const r = viewer.getBoundingClientRect(); V.x += (r.width - V.w)/2; V.y += (r.height - V.h)/2; V.w = r.width; V.h = r.height; applyT();
+});
+function showImage(k) {
+  S.k = k; img.alt = `Image ${k+1} of ${S.imgs.length}`; img.src = S.imgs[k].file;
+  $$("#thumbs .th").forEach((t, j) => t.classList.toggle("on", j === k));
 }
+function drawThumbs() {
+  $("#thumbs").innerHTML = S.imgs.length > 1 ? S.imgs.map((im, k) =>
+    `<button class="th${im.post ? " post" : ""}${k === S.k ? " on" : ""}" data-k="${k}" style="background-image:url('${encodeURI(im.file).replace(/'/g, "%27")}')" aria-label="Image ${k+1}${im.post ? " (teaching image)" : ""}"></button>`).join("") : "";
+}
+$("#thumbs").onclick = e => { const b = e.target.closest(".th"); if (b) showImage(+b.dataset.k); };
 
-/* ---------- case ---------- */
-let cur = null, choice = null, timerH = null, tStart = 0, srcAns = [], curQs = [];
+/* ---------- case ----------
+   Stages: "type" (name the diagnosis) -> "dx" (category and the source's diagnosis question, unless the typed answer already settled them)
+           -> reference answer -> "follow" (the source's further questions) -> "done" (teaching images, captions, discussion, source). */
+let cur = null, S = null, timerH = null;
+const say = m => { $("#caseMsg").textContent = m || ""; };
+function header() {
+  const L = !session ? [] : session.mode === "challenge" ? chResults(session.week) : session.results.filter(Boolean);
+  $("#hdrProgress").textContent = L.length ? `${L.reduce((s, r) => s + ptsOf(r), 0)} / ${L.reduce((s, r) => s + maxOf(r), 0)} points · ${L.length} done` : "";
+}
+const qHtml = (q, i) => `<div class="srcq"><div class="q">${esc(q.question || "Question " + (i + 1))}</div><div class="choices" data-q="${i}">` +
+  q.options.map((o, k) => `<button data-k="${k}">${LET[k]}. ${esc(o)}</button>`).join("") + `</div></div>`;
 function renderCase() {
   show("vCase");
-  const c = cur = byId[session.ids[session.i]]; choice = null;
-  $("#caseNo").textContent = `Case ${session.i+1} of ${session.ids.length}`;
-  $("#hdrProgress").textContent = `${session.results.filter(r=>r.score>=1).length} correct / ${session.results.length} done`;
-  $("#thumbs").innerHTML = c.images.length > 1 ? c.images.map((im, k) => `<img src="${esc(im.file)}" data-k="${k}" alt="image ${k+1}">`).join("") : "";
-  $("#thumbs").onclick = e => { if (e.target.dataset.k) showImage(c, +e.target.dataset.k); };
-  showImage(c, 0);
-  $("#captions").classList.add("hidden");
-  const rows = [["Specimen", c.specimen], ["Site", c.organ_system], ["Preparation", c.preparation], ["Stain", c.stain],
-                ["Clinical history", c.clinical_history || "Not provided."], ["Question", c.question],
-                ["Images", `${c.images.length}`]];
-  $("#meta").innerHTML = rows.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
-  const mc = hasMC(c);
-  $("#mcLabel").classList.toggle("hidden", !mc); $("#choices").classList.toggle("hidden", !mc);
-  if (mc) {
-    $("#mcLabel").textContent = `Category — ${c.reporting_system}`;
-    $("#choices").innerHTML = OPTIONS[c.reporting_system].map((o, k) => `<button data-v="${esc(o)}">${k < 9 ? `<kbd>${k+1}</kbd> ` : ""}${esc(o)}</button>`).join("");
-    $("#choices").onclick = e => { const b = e.target.closest("button"); if (!b || $("#answerBox").classList.contains("done")) return; choice = b.dataset.v; document.querySelectorAll("#choices button").forEach(x => x.classList.toggle("sel", x === b)); };
+  const c = cur = byId[session.ids[session.i]], h = H(c);
+  const qs = Array.isArray(h.choices) ? h.choices : [];
+  const dxQ = Number.isInteger(h.dx_q) && h.dx_q >= 0 && h.dx_q < qs.length ? h.dx_q : -1;
+  S = { h, step:"type", typed:"", tRes:null, choice:null, catAuto:false, showCat:false, qs, ans: qs.map(() => null), dxQ,
+        before: qs.map((_, i) => dxQ < 0 || i <= dxQ),        // asked before the reference answer; the rest are follow-up questions
+        shown: qs.map(() => false), warned:false, skipped:false, rec:null, t0: Date.now(), k:0, imgs: c.pre.map(f => ({ file:f })),
+        cat: !!c.cat && !!h.answer_category && (OPTIONS[c.reporting_system] || []).length >= 2,
+        keys: c.typed === "key" && isObj(h.dx_keys) ? h.dx_keys : null, typedOffered: c.typed === "key" || c.typed === "self" };
+  const ch = session.mode === "challenge";
+  if (ch) {                                                     // a case that was opened before resumes where it was left, on its first clock
+    const o = chGet(session.week).open, st = isObj(o[c.id]) ? o[c.id] : (o[c.id] = { t0: Date.now() });
+    S.t0 = st.t0 || Date.now(); chPut();
+    if (st.tRes) { S.typed = st.dx || ""; S.tRes = st.tRes; }
   }
-  const qs = (c.choices || []).filter(q => q && q.options && q.options.length > 1 && q.answer);
-  $("#srcQs").innerHTML = qs.length ? `<h3>Questions from the source</h3>` + qs.map((q, qi) => `<div class="srcq"><div class="q">${esc(q.question || "Question " + (qi+1))}</div><div class="choices" data-q="${qi}">` +
-      q.options.map((o, k) => `<button data-k="${k}">${"ABCDEFGHIJKLMNOP"[k]}. ${esc(o)}</button>`).join("") + `</div></div>`).join("") : "";
-  srcAns = qs.map(() => null); curQs = qs;
-  $("#srcQs").onclick = e => { const b = e.target.closest("button"); if (!b || $("#answerBox").classList.contains("done")) return; const box = b.parentElement; srcAns[+box.dataset.q] = +b.dataset.k; box.querySelectorAll("button").forEach(x => x.classList.toggle("sel", x === b)); };
-  $("#txtDx").value = "";
-  $("#answerBox").classList.remove("hidden", "done"); $("#revealBox").classList.add("hidden");
-  document.querySelectorAll("#selfGrade button").forEach(b => b.classList.remove("sel"));
-  tStart = Date.now(); clearInterval(timerH); $("#timer").textContent = "";
-  if ($("#ckTimed").checked) timerH = setInterval(() => { const s = Math.round((Date.now()-tStart)/1000); $("#timer").textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; }, 500);
+  const total = ch ? chSet(session.week).length : session.ids.length;
+  const no = ch ? total - session.ids.length + session.i + 1 : session.i + 1;
+  $("#caseNo").textContent = `${ch ? "Weekly challenge · " : ""}Case ${no} of ${total}`;
+  header(); say("");
+  drawThumbs(); showImage(0);
+  $("#captions").classList.add("hidden");
+  const hist = c.history ? c.history + (c.history_cut ? " (Part of the history is withheld until you answer.)" : "") : c.history_cut ? "Withheld until you answer." : "Not provided.";
+  const rows = [["Specimen", c.specimen], ["Site", c.organ_system], ["Preparation", c.preparation], ["Stain", c.stain], ["Clinical history", hist], ["Question", c.question],
+                ["Images", `${S.imgs.length}${c.n_post ? ` now, ${c.n_post} more after you answer` : ""}`]];
+  $("#meta").innerHTML = rows.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+  $("#txtDx").value = ""; $("#txtDx").disabled = false;
+  $("#typedVerdict").innerHTML = ""; $("#typeBtns").classList.remove("hidden");
+  for (const id of ["stepDx", "refBox", "stepFollow", "revealBox"]) $("#" + id).classList.add("hidden");
+  for (const id of ["choices", "dxQs", "followQs", "verdicts"]) $("#" + id).innerHTML = "";          // nothing of the previous case may be marked again
+  $("#leaveBtns").classList.remove("hidden"); $("#dxBtns").classList.remove("hidden"); $("#followBtns").classList.remove("hidden");
+  $("#stepType").classList.toggle("hidden", !S.typedOffered);
+  const later = S.cat || qs.length;
+  $("#typeHint").textContent = S.keys ? `${P_TYPED} points if it matches the reference, ${P_CLOSE} if it is close.` + (S.dxQ >= 0 || (S.cat && h.cat_is_dx) ? ` From the options it is worth ${P_OPTION}.` : "")
+    : "This case has no answer key for typed diagnoses: you compare your answer with the reference yourself afterwards.";
+  $("#btnNoType").textContent = later ? "I cannot name it: show the options" : "I cannot name it: show the answer";
+  clearInterval(timerH); $("#timer").textContent = "";
+  if (ch || $("#ckTimed").checked) { const tick = () => { const s = Math.round((Date.now()-S.t0)/1000); $("#timer").textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; }; tick(); timerH = setInterval(tick, 500); }
+  if (!S.typedOffered) return goDx();
+  if (S.tRes) { lockTyped(); return goDx(); }
+  if (matchMedia("(pointer:fine)").matches) $("#txtDx").focus();
 }
-function submit(skip) {
-  const c = cur; clearInterval(timerH);
-  const mc = hasMC(c);
-  if (!skip && mc && !choice) { alert("Choose a category first (or Skip)."); return; }
-  if (!skip && srcAns.some(a => a === null) && !confirm("Some source questions are unanswered. Commit anyway?")) return;
-  $("#answerBox").classList.add("done", "hidden"); $("#revealBox").classList.remove("hidden");
-  const mcOk = mc ? (choice === c.answer_category) : null;
-  if (mc) {
-    $("#mcVerdict").innerHTML = skip ? `<span class="verdict v-bad">Skipped</span>` : mcOk ? `<span class="verdict v-ok">Category correct</span>` : `<span class="verdict v-bad">Category incorrect — you chose “${esc(choice)}”</span>`;
-  } else $("#mcVerdict").innerHTML = "";
-  $("#refCat").innerHTML = c.answer_category ? `<div><b>${esc(c.reporting_system || "Category")}:</b> ${esc(c.answer_category)}</div>` : "";
-  $("#refDx").textContent = c.answer_diagnosis || (c.answer_category ? "" : "(no diagnosis recorded by the source)");
-  const typed = $("#txtDx").value.trim();
-  $("#yourDx").textContent = typed ? `Your diagnosis: ${typed}` : "";
-  const cap = c.images.map((im, k) => im.caption ? `<div><b>Image ${k+1}${im.width ? ` (${im.width}×${im.height})` : ""}:</b> ${esc(im.caption)}</div>` : "").join("");
+function lockTyped() {
+  $("#txtDx").value = S.typed; $("#txtDx").disabled = true; $("#typeBtns").classList.add("hidden");
+  $("#typedVerdict").innerHTML = S.tRes === "full" ? `<span class="verdict v-ok">Matches the reference diagnosis · +${P_TYPED}</span>`
+    : S.tRes === "partial" ? `<span class="verdict v-part">Close to the reference diagnosis · +${P_CLOSE}</span>`
+    : S.tRes === "none" ? `<span class="verdict v-bad">No match with the reference diagnosis</span>`
+    : S.tRes === "ungraded" ? `<span class="small muted">Recorded. You will compare it with the reference yourself.</span>` : "";
+}
+function commitTyped(pass) {
+  if (S.step !== "type") return;
+  const v = $("#txtDx").value.trim();
+  if (!pass && !v) { say("Type a diagnosis first, or use the other button."); return; }
+  say("");
+  S.typed = pass ? "" : v;
+  S.tRes = pass ? "skip" : S.keys ? gradeTyped(v, S.keys) : "ungraded";
+  if (session.mode === "challenge") { const st = chGet(session.week).open[cur.id]; if (isObj(st)) { st.dx = S.typed; st.tRes = S.tRes; chPut(); } }
+  lockTyped(); goDx();
+}
+function goDx() {
+  const c = cur, h = S.h, full = S.tRes === "full";
+  S.step = "dx"; S.warned = false;
+  S.catAuto = S.cat && full && !!h.cat_is_dx;                   // naming the diagnosis named the category
+  S.showCat = S.cat && !S.catAuto;
+  S.shown = S.qs.map((q, i) => S.before[i] && !(i === S.dxQ && full));   // the diagnosis question is not asked again
+  if (!S.showCat && !S.shown.some(Boolean)) return commitDx(false);
+  $("#stepDx").classList.remove("hidden");
+  $("#dxH").textContent = !S.typedOffered ? "Choose from the options" : full ? "Step 2 · Complete the answer" : "Step 2 · Choose from the options";
+  $("#catBox").classList.toggle("hidden", !S.showCat);
+  $("#choices").classList.remove("locked");
+  if (S.showCat) {
+    $("#mcLabel").textContent = `Category: ${c.reporting_system}`;
+    $("#choices").innerHTML = OPTIONS[c.reporting_system].map((o, k) => `<button data-v="${esc(o)}">${k < 9 ? `<kbd>${k+1}</kbd> ` : ""}${esc(o)}</button>`).join("");
+  }
+  $("#dxQs").innerHTML = S.qs.map((q, i) => S.shown[i] ? qHtml(q, i) : "").join("");
+  if (S.typed || S.tRes === "skip") $("#stepDx").scrollIntoView({ behavior:"smooth", block:"nearest" });
+}
+// A click with the mouse or a finger leaves the keyboard focus free, so that Enter commits instead of pressing the same option again.
+const picked = (e, b) => { say(""); S.warned = false; b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("sel", x === b)); if (e.detail > 0) b.blur(); };
+$("#choices").onclick = e => { const b = e.target.closest("button"); if (!b || S.step !== "dx") return; S.choice = b.dataset.v; picked(e, b); };
+const pickQ = step => e => { const b = e.target.closest(".choices button"); if (!b || S.step !== step) return; S.ans[+b.parentElement.dataset.q] = +b.dataset.k; picked(e, b); };
+$("#dxQs").onclick = pickQ("dx"); $("#followQs").onclick = pickQ("follow");
+function markQs(box) {
+  $$(`#${box} .choices`).forEach(el => { const i = +el.dataset.q; el.classList.add("locked"); el.querySelectorAll("button").forEach(b => {
+    const k = +b.dataset.k; if (isRight(S.qs[i], k)) b.classList.add("right"); else if (S.ans[i] === k) b.classList.add("wrong"); }); });
+}
+function score(rec) {   // fills rec.pts and rec.max from the parts
+  const auto = rec.tRes === "full" ? P_TYPED : rec.tRes === "partial" ? P_CLOSE : 0, own = rec.self === 2 ? P_TYPED : rec.self === 1 ? P_CLOSE : 0;
+  const qOk = rec.qOk || [], byCat = !!rec.catIsDx && !(rec.dxQ >= 0);                    // the category question is the diagnosis question
+  const dxOpt = rec.dxQ >= 0 ? !!qOk[rec.dxQ] : byCat ? !!rec.mcOk : false;
+  const dxMax = rec.keyed ? P_TYPED : rec.typedOffered ? (rec.self != null ? P_TYPED : 0) : (rec.dxQ >= 0 || byCat) ? P_OPTION : 0;   // an unkeyed answer counts once you have marked it
+  const other = (rec.mcOk != null && !byCat ? [rec.mcOk] : []).concat(qOk.filter((_, i) => i !== rec.dxQ));
+  rec.max = dxMax + other.length;
+  rec.pts = rec.skipped ? 0 : Math.min(rec.max, Math.max(auto, own, dxOpt ? P_OPTION : 0) + other.filter(Boolean).length);
+  rec.score = rec.max ? rec.pts / rec.max : 0;
+}
+function record() {   // writes or updates the attempt; called when the diagnosis stage is committed and again after the follow-up questions
+  const c = cur, h = S.h, skip = S.skipped;
+  const mcOk = S.cat ? (!skip && (S.catAuto || [h.answer_category].concat(h.accept || []).includes(S.choice))) : null;
+  const qOk = S.qs.map((q, i) => !skip && ((i === S.dxQ && S.tRes === "full") || (S.ans[i] !== null && isRight(q, S.ans[i]))));
+  const rec = S.rec || { v:3, id:c.id, t:new Date().toISOString(), mode:session.mode, week:session.week || null, system:c.reporting_system || null, ref:h.answer_category || null,
+                         organ:c.organ_system || null, source:c.source, self:null };
+  Object.assign(rec, { secs: Math.round((Date.now() - S.t0) / 1000), chose: skip ? "(skipped)" : S.catAuto ? h.answer_category : (S.choice || null), mcOk, catAuto:S.catAuto, qOk, dxQ:S.dxQ,
+                       catIsDx: !!(S.cat && h.cat_is_dx), keyed: !!S.keys, typedOffered:S.typedOffered, dx:S.typed, tRes:S.tRes, skipped: !!skip });
+  score(rec);
+  if (!S.rec) { S.rec = rec; attempts.push(rec); session.results[session.i] = rec; }
+  save();
+  if (session.mode === "challenge") { const st = chGet(session.week); st.done[c.id] = rec; delete st.open[c.id]; chPut(); }
+  header();
+}
+const ptsChip = rec => `<span class="verdict ${rec.pts >= rec.max && rec.max ? "v-ok" : rec.pts > 0 ? "v-part" : rec.max ? "v-bad" : "v-part"}" id="ptsChip"><span class="pts">${rec.pts} / ${rec.max}</span> points</span>`;
+function commitDx(skip) {
+  if (S.step !== "dx") return;
+  if (!skip) {
+    if (S.showCat && !S.choice) { say("Choose a category first, or skip the case."); return; }
+    const open = S.qs.filter((q, i) => S.shown[i] && S.ans[i] === null).length;
+    if (open && !S.warned) { S.warned = true; say(`${open} question${open > 1 ? "s are" : " is"} unanswered. Commit again to continue anyway.`); return; }
+  }
+  say(""); S.skipped = !!skip; S.step = "ref";
+  $("#dxBtns").classList.add("hidden"); $("#leaveBtns").classList.add("hidden"); $("#typeBtns").classList.add("hidden"); $("#txtDx").disabled = true;
+  record();
+  const c = cur, h = S.h, rec = S.rec, acc = [h.answer_category].concat(h.accept || []);
+  // the reference answer
+  if (S.showCat) { $("#choices").classList.add("locked"); $$("#choices button").forEach(b => { if (acc.includes(b.dataset.v)) b.classList.add("right"); else if (b.dataset.v === S.choice) b.classList.add("wrong"); }); }
+  markQs("dxQs");
+  const v = [ptsChip(rec)];
+  if (skip) v.push(`<span class="verdict v-bad">Skipped</span>`);
+  else if (S.cat) v.push(S.catAuto ? `<span class="verdict v-ok">Category follows from your diagnosis</span>` : rec.mcOk ? `<span class="verdict v-ok">Category correct</span>` : `<span class="verdict v-bad">Category: you chose “${esc(S.choice)}”</span>`);
+  $("#verdicts").innerHTML = v.join("");
+  $("#refCat").innerHTML = h.answer_category ? `<b>${esc(c.reporting_system || "Category")}:</b> ${esc(h.answer_category)}` + ((h.accept || []).length ? ` <span class="muted small">(also accepted: ${esc(h.accept.join(", "))})</span>` : "") : "";
+  $("#refDx").textContent = h.answer_diagnosis || (h.answer_category ? "" : "(no diagnosis recorded by the source)");
+  $("#refSrc").textContent = h.source_wording ? `Source wording: ${h.source_wording}` : "";
+  $("#yourDx").textContent = S.typed ? `You typed: ${S.typed}` : "";
+  $("#refBox").classList.remove("hidden");
+  if (!skip && S.qs.some((q, i) => !S.before[i])) {
+    S.step = "follow"; S.warned = false;
+    $("#followQs").innerHTML = S.qs.map((q, i) => S.before[i] ? "" : qHtml(q, i)).join("");
+    $("#stepFollow").classList.remove("hidden");
+    $("#refBox").scrollIntoView({ behavior:"smooth", block:"nearest" });
+  } else reveal();
+}
+function commitFollow(leave) {
+  if (S.step !== "follow") return;
+  const open = S.qs.filter((q, i) => !S.before[i] && S.ans[i] === null).length;
+  if (open && !leave && !S.warned) { S.warned = true; say(`${open} question${open > 1 ? "s are" : " is"} unanswered. Commit again to continue anyway.`); return; }
+  say(""); markQs("followQs"); record();
+  $("#ptsChip").outerHTML = ptsChip(S.rec);
+  reveal();
+}
+function reveal() {   // everything that was held back
+  const c = cur, h = S.h;
+  S.step = "done"; clearInterval(timerH);
+  $("#followBtns").classList.add("hidden"); $("#revealBox").classList.remove("hidden");
+  const own = session.mode !== "challenge" && S.typed && !S.skipped && S.tRes !== "full";
+  $("#selfBox").classList.toggle("hidden", !own);
+  $("#selfH").textContent = S.keys ? "The automatic marking did not give full credit. If your answer means the same as the reference, mark it yourself:" : "Compare your typed diagnosis with the reference:";
+  $$("#selfGrade button").forEach(b => { b.classList.remove("sel"); b.style.fontWeight = ""; });
+  $("#withheld").innerHTML = (h.history ? `<p><b>Clinical history in full:</b> ${esc(h.history)}</p>` : "") + (h.question ? `<p><b>Question asked by the source:</b> ${esc(h.question)}</p>` : "");
+  $("#notes").innerHTML = (h.category_inferred && h.answer_category ? `<div class="note">The source does not state a reporting category for this case. The category shown was assigned from the source's diagnosis during the audit of this collection.</div>` : "") +
+    (h.audit_note ? `<div class="note"><b>Audit note:</b> ${esc(h.audit_note)}</div>` : "");
+  // teaching images join the strip; captions appear
+  const post = Array.isArray(h.post) ? h.post : [], caps = h.pre_captions || [];
+  S.imgs = c.pre.map((f, k) => ({ file:f, caption:caps[k] || "" })).concat(post.map(p => ({ file:p.file, caption:p.caption || "", post:true })));
+  drawThumbs();
+  const cap = S.imgs.map((im, k) => (im.caption || im.post) ? `<div><b>Image ${k+1}${im.post ? " (teaching image)" : ""}:</b> ${esc(im.caption)}</div>` : "").join("");
   $("#captions").innerHTML = cap; $("#captions").classList.toggle("hidden", !cap);
-  $("#disc").textContent = c.discussion || ""; $("#discH").classList.toggle("hidden", !c.discussion);
-  $("#credit").innerHTML = `${esc(c.credit || "")} ${c.source_url ? `· <a href="${esc(c.source_url)}" target="_blank" rel="noopener">original page</a>` : ""}`;
-  // pending attempt record; self-grade updates it
-  const isRight = (q, k) => [].concat(q.answer).some(a => "ABCDEFGHIJKLMNOP"[k] === String(a).trim().toUpperCase().charAt(0));
-  const qOk = curQs.map((q, qi) => srcAns[qi] !== null && isRight(q, srcAns[qi]));
-  document.querySelectorAll("#srcQs .choices").forEach((box, qi) => box.querySelectorAll("button").forEach(b => {
-    const k = +b.dataset.k; if (isRight(curQs[qi], k)) b.classList.add("right"); else if (srcAns[qi] === k) b.classList.add("wrong"); }));
-  const rec = { qOk, id:c.id, t:new Date().toISOString(), secs:Math.round((Date.now()-tStart)/1000), system:c.reporting_system || null, ref:c.answer_category || null,
-                chose: skip ? "(skipped)" : (choice || null), mcOk, dx:typed, self:null, score:0, organ:c.organ_system || null, source:c.source };
-  rec.score = skip ? 0 : scoreOf(rec);
-  session.results[session.i] = rec; attempts.push(rec); save();
-  if (mc) document.querySelectorAll("#choices button").forEach(b => { if (b.dataset.v === c.answer_category) b.classList.add("right"); else if (b.dataset.v === choice) b.classList.add("wrong"); });
-  $("#answerBox").classList.toggle("hidden", !mc && !curQs.length); // keep the choices visible for comparison
-  $("#btnSubmit").parentElement.classList.toggle("hidden", true);
-  $("#txtDx").disabled = true;
-  $("#revealBox").scrollIntoView({ behavior:"smooth", block:"start" });
+  $("#disc").textContent = h.discussion || ""; $("#discH").classList.toggle("hidden", !h.discussion);
+  const url = /^https?:\/\//.test(h.source_url || "") ? h.source_url : "";
+  $("#credit").innerHTML = [esc(h.credit || SRC_NAME[c.source] || c.source || ""), esc([h.title, h.case_date].filter(Boolean).join(", ")),
+    url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">original page</a>` : ""].filter(Boolean).join(" · ");
+  $("#revealBox").scrollIntoView({ behavior:"smooth", block:"nearest" });
 }
-// Score = mean of the objective parts (reporting-system category, source questions) and, once given, the self-grade of the diagnosis.
-function scoreOf(r) {
-  const parts = [];
-  if (r.mcOk !== null) parts.push(r.mcOk ? 1 : 0);
-  for (const q of r.qOk || []) parts.push(q ? 1 : 0);
-  if (r.self !== null) parts.push(r.self / 2);
-  return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
+function skipCase() {
+  if (S.step === "type") { S.typed = ""; S.tRes = "skip"; lockTyped(); S.step = "dx"; S.catAuto = false; S.showCat = false; S.shown = S.qs.map(() => false);
+    if (session.mode === "challenge") { const st = chGet(session.week).open[cur.id]; if (isObj(st)) { st.dx = ""; st.tRes = "skip"; chPut(); } } }
+  commitDx(true);
 }
 function selfGrade(g) {
-  const rec = session.results[session.i]; if (!rec) return;
-  rec.self = g;
-  // Score: category cases use the category result, nudged down if the diagnosis was missed; others use the self-grade.
-  if (rec.chose !== "(skipped)") rec.score = scoreOf(rec);
-  save();
-  document.querySelectorAll("#selfGrade button").forEach(b => b.classList.toggle("sel", +b.dataset.g === g));
-  document.querySelectorAll("#selfGrade button").forEach(b => b.style.fontWeight = +b.dataset.g === g ? "700" : "");
+  const rec = S && S.rec; if (!rec || S.step !== "done" || session.mode === "challenge" || rec.skipped) return;
+  rec.self = g; score(rec); save(); header();
+  $("#ptsChip").outerHTML = ptsChip(rec);
+  $$("#selfGrade button").forEach(b => { const on = +b.dataset.g === g; b.classList.toggle("sel", on); b.style.fontWeight = on ? "700" : ""; });
+}
+function endSession() {
+  clearInterval(timerH);
+  if (session.mode === "challenge") renderStats(chResults(session.week), `Weekly challenge ${session.week}`, session.week);
+  else renderStats(session.results.filter(Boolean), "This session");
 }
 function next() {
-  $("#btnSubmit").parentElement.classList.remove("hidden"); $("#txtDx").disabled = false;
-  if (++session.i >= session.ids.length) return renderStats(session.results, "This session");
+  if (!S || S.step !== "done") return;
+  if (++session.i >= session.ids.length) return endSession();
   renderCase();
 }
-$("#btnSubmit").onclick = () => submit(false);
-$("#btnSkip").onclick = () => submit(true);
+$("#btnTyped").onclick = () => commitTyped(false);
+$("#btnNoType").onclick = () => commitTyped(true);
+$("#btnDx").onclick = () => commitDx(false);
+$("#btnFollow").onclick = () => commitFollow(false);
+$("#btnNoFollow").onclick = () => commitFollow(true);
+$("#btnSkip").onclick = skipCase;
 $("#selfGrade").onclick = e => { const b = e.target.closest("button"); if (b) selfGrade(+b.dataset.g); };
 $("#btnNext").onclick = next;
-$("#btnEnd").onclick = $("#btnEnd2").onclick = () => { $("#btnSubmit").parentElement.classList.remove("hidden"); $("#txtDx").disabled = false; renderStats(session.results.filter(Boolean), "This session"); };
+$("#btnEnd").onclick = $("#btnEnd2").onclick = endSession;
 document.addEventListener("keydown", e => {
-  if ($("#vCase").classList.contains("hidden")) return;
-  const typing = document.activeElement === $("#txtDx");
-  const revealed = !$("#revealBox").classList.contains("hidden");
-  if (e.key === "Enter" && !e.shiftKey && !revealed) { e.preventDefault(); submit(false); return; }
-  if (typing) return;
-  if (!revealed && /^[1-9]$/.test(e.key)) { const b = document.querySelectorAll("#choices button")[+e.key-1]; if (b && hasMC(cur)) b.click(); }
-  if (revealed && /^[123]$/.test(e.key)) selfGrade(3 - +e.key);
-  if (revealed && (e.key === "ArrowRight" || e.key === "n")) next();
-  if (e.key === "+" || e.key === "=") zoomAt(1.4); if (e.key === "-") zoomAt(1/1.4); if (e.key === "0") fit();
+  if ($("#vCase").classList.contains("hidden") || !S || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  const a = document.activeElement, tag = a ? a.tagName : "";
+  if (e.key === "Enter") {
+    if (tag === "BUTTON" || tag === "A" || e.repeat || e.shiftKey) return;        // a focused button answers Enter itself
+    e.preventDefault();
+    if (S.step === "type") commitTyped(false); else if (S.step === "dx") commitDx(false); else if (S.step === "follow") commitFollow(false);
+    return;
+  }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+  if (S.step === "dx" && S.showCat && /^[1-9]$/.test(e.key)) { const b = $$("#choices button")[+e.key-1]; if (b) b.click(); return; }
+  if (S.step === "done" && (e.key === "ArrowRight" || e.key === "n")) return next();
+  if (e.key === "+" || e.key === "=") zoomAt(1.4); else if (e.key === "-") zoomAt(1/1.4); else if (e.key === "0") fit();
 });
 
-/* ---------- stats ---------- */
-function pct(a, b) { return b ? Math.round(100*a/b) + "%" : "—"; }
-function renderStats(list, title) {
+/* ---------- results ---------- */
+function pct(a, b) { return b ? Math.round(100*a/b) + "%" : "–"; }
+function renderStats(list, title, week) {
   show("vStats"); clearInterval(timerH);
   list = list.filter(Boolean);
-  $("#statsTitle").textContent = `${title}: ${list.length} attempts`;
-  const tot = list.reduce((s, r) => s + r.score, 0);
-  const mcList = list.filter(r => r.mcOk !== null);
+  $("#statsTitle").textContent = `${title}: ${list.length} case${list.length === 1 ? "" : "s"}`;
+  const pts = list.reduce((s, r) => s + ptsOf(r), 0), max = list.reduce((s, r) => s + maxOf(r), 0);
+  const mcList = list.filter(r => r.mcOk !== null && r.mcOk !== undefined);
   const secs = list.reduce((s, r) => s + (r.secs||0), 0);
-  $("#statsSummary").innerHTML = `<p>Overall score <b>${pct(tot, list.length)}</b> (${tot.toFixed(1)} / ${list.length}).
-    Category accuracy <b>${pct(mcList.filter(r=>r.mcOk).length, mcList.length)}</b> on ${mcList.length} category cases.
-    Self-graded diagnoses: ${list.filter(r=>r.self===2).length} correct, ${list.filter(r=>r.self===1).length} partly, ${list.filter(r=>r.self===0).length} missed, ${list.filter(r=>r.self===null).length} ungraded.
+  const typed = list.filter(r => r.tRes && r.tRes !== "skip"), n = k => typed.filter(r => r.tRes === k).length;
+  const selfN = list.filter(r => r.self === 2 || r.self === 1).length;
+  $("#statsSummary").innerHTML = `<p>Points <b>${+pts.toFixed(1)} / ${max}</b> (${pct(pts, max)}).
+    Diagnoses typed: ${typed.length} of ${list.length} cases; ${n("full")} matched the reference, ${n("partial")} close, ${n("none")} not matched${n("ungraded") ? `, ${n("ungraded")} without an answer key (self-marked)` : ""}.
+    ${selfN ? `${selfN} marked right or close by yourself. ` : ""}Category accuracy <b>${pct(mcList.filter(r=>r.mcOk).length, mcList.length)}</b> on ${mcList.length} category cases.
     Mean time per case ${list.length ? Math.round(secs/list.length) : 0} s.</p>
-    <p class="small muted">Scoring: each case scores the mean of its parts — the reporting-system category (right/wrong), each question supplied by the source (right/wrong), and your self-grade of the diagnosis (1, 0.5 or 0). A case counts as missed below 1.</p>
+    <p class="small muted">Points per case: ${P_TYPED} for a typed diagnosis that matches the reference, ${P_CLOSE} if close, ${P_OPTION} if you took it from the options; plus 1 for the reporting-system category and 1 for each further question from the source.</p>
     ${title !== "All attempts" ? `<button id="btnAll">Show all my attempts</button>` : ""}`;
   const b = $("#btnAll"); if (b) b.onclick = () => renderStats(attempts, "All attempts");
+  // weekly-challenge result line, for the leaderboard
+  $("#chResultCard").classList.toggle("hidden", !week || !list.length);
+  if (week && list.length) {
+    $("#chName").value = load(LSN, "") || ""; $("#copyMsg").textContent = "";
+    const draw = () => { $("#chResultArea").value = resultLine(week); };
+    $("#chName").oninput = () => { store(LSN, $("#chName").value); draw(); $("#copyMsg").textContent = ""; };
+    $("#btnCopyResult").onclick = () => copy($("#chResultArea").value, $("#copyMsg"), $("#chResultArea"));
+    draw();
+  }
   // by category
   const cat = {};
-  for (const r of mcList) { const k = `${r.system} — ${r.ref}`; (cat[k] ??= {n:0, ok:0}); cat[k].n++; if (r.mcOk) cat[k].ok++; }
+  for (const r of mcList) { const k = `${r.system}: ${r.ref}`; (cat[k] ??= {n:0, ok:0}); cat[k].n++; if (r.mcOk) cat[k].ok++; }
   $("#statsCat").innerHTML = Object.keys(cat).length ? `<table><tr><th>Reference category</th><th>Attempts</th><th>Correct</th><th>Sensitivity</th><th></th></tr>` +
     Object.entries(cat).sort().map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${v.ok}</td><td class="num">${pct(v.ok, v.n)}</td><td style="width:30%"><div class="bar"><i style="width:${100*v.ok/v.n}%"></i></div></td></tr>`).join("") + `</table>` : `<p class="muted">No category cases attempted.</p>`;
   // confusion matrices
@@ -409,48 +768,69 @@ function renderStats(list, title) {
   $("#statsCM").innerHTML = sys.map(s => {
     const L = mcList.filter(r => r.system === s);
     const opts = (OPTIONS[s] || []).filter(o => L.some(r => r.ref === o || r.chose === o));
+    for (const r of L) if (r.chose && r.chose !== "(skipped)" && !opts.includes(r.chose)) opts.push(r.chose);
+    for (const r of L) if (r.ref && !opts.includes(r.ref)) opts.push(r.ref);
     if (L.some(r => r.chose === "(skipped)")) opts.push("(skipped)");
     return `<h3>${esc(s)}</h3><div style="overflow-x:auto"><table class="cm"><tr><th></th>${opts.map(o => `<th class="small">${esc(o)}</th>`).join("")}</tr>` +
-      opts.filter(o => o !== "(skipped)").map(ref => `<tr><th class="small">${esc(ref)}</th>${opts.map(ch => { const n = L.filter(r => r.ref === ref && r.chose === ch).length; return `<td class="num ${ref===ch?"diag":""}">${n || ""}</td>`; }).join("")}</tr>`).join("") + `</table></div>`;
+      opts.filter(o => o !== "(skipped)").map(ref => `<tr><th class="small">${esc(ref)}</th>${opts.map(ch => { const k = L.filter(r => r.ref === ref && r.chose === ch).length; return `<td class="num ${ref===ch?"diag":""}">${k || ""}</td>`; }).join("")}</tr>`).join("") + `</table></div>`;
   }).join("") || `<p class="muted">No category cases attempted.</p>`;
   // by organ
   const org = {};
-  for (const r of list) { const k = r.organ || "(unspecified)"; (org[k] ??= {n:0, s:0}); org[k].n++; org[k].s += r.score; }
-  $("#statsOrgan").innerHTML = `<table><tr><th>Organ / site</th><th>Attempts</th><th>Score</th></tr>` + Object.entries(org).sort().map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${pct(v.s, v.n)}</td></tr>`).join("") + `</table>`;
-  // missed
-  const missed = list.filter(r => r.score < 1 && byId[r.id]);
-  $("#statsMissed").innerHTML = missed.length ? `<table><tr><th>Case</th><th>Reference</th><th>Your answer</th><th></th></tr>` + missed.map(r => { const c = byId[r.id];
-      return `<tr><td>${esc(c.id)}</td><td>${esc([c.answer_category, c.answer_diagnosis].filter(Boolean).join(" — "))}</td><td>${esc([r.chose, r.dx].filter(Boolean).join(" — "))}</td><td><a href="#" data-review="${esc(c.id)}">review</a></td></tr>`; }).join("") + `</table>` +
-      `<p><button id="btnRetryMissed">Retry these ${missed.length} cases</button></p>` : `<p class="muted">None.</p>`;
+  for (const r of list) { const k = r.organ || "(unspecified)"; (org[k] ??= {n:0, p:0, m:0}); org[k].n++; org[k].p += ptsOf(r); org[k].m += maxOf(r); }
+  $("#statsOrgan").innerHTML = `<table><tr><th>Organ / site</th><th>Cases</th><th>Points</th><th>Score</th></tr>` + Object.entries(org).sort().map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${+v.p.toFixed(1)} / ${v.m}</td><td class="num">${pct(v.p, v.m)}</td></tr>`).join("") + `</table>`;
+  // dropped points
+  const missed = list.filter(r => dropped(r) && byId[r.id]);
+  $("#statsMissed").innerHTML = missed.length ? `<table><tr><th>Reference</th><th>Your answer</th><th>Points</th><th></th></tr>` + missed.map(r => { const c = byId[r.id], h = H(c);
+      return `<tr><td>${esc([h.answer_category, h.answer_diagnosis].filter(Boolean).join(" · "))}</td><td>${esc([r.chose, r.dx].filter(Boolean).join(" · "))}</td><td class="num">${+ptsOf(r).toFixed(1)} / ${maxOf(r)}</td><td>${week ? "" : `<a href="#" data-review="${esc(c.id)}">try again</a>`}</td></tr>`; }).join("") + `</table>` +
+      (week ? "" : `<p><button id="btnRetryMissed">Retry these ${new Set(missed.map(r => r.id)).size} cases</button></p>`) : `<p class="muted">None.</p>`;
   $("#statsMissed").onclick = e => {
-    if (e.target.dataset.review) { e.preventDefault(); session = { ids:[e.target.dataset.review], i:0, results:[], start:Date.now() }; renderCase(); }
-    if (e.target.id === "btnRetryMissed") { session = { ids: shuffle([...new Set(missed.map(r => r.id))]), i:0, results:[], start:Date.now() }; renderCase(); }
+    if (e.target.dataset.review) { e.preventDefault(); session = { mode:"practice", ids:[e.target.dataset.review], i:0, results:[] }; renderCase(); }
+    if (e.target.id === "btnRetryMissed") { session = { mode:"practice", ids: shuffle([...new Set(missed.map(r => r.id))]), i:0, results:[] }; renderCase(); }
   };
 }
-$("#btnCSV").onclick = () => {
-  const cols = ["t","id","source","organ","system","ref","chose","mcOk","dx","self","score","secs"];
-  const csv = [cols.join(",")].concat(attempts.map(a => cols.map(k => `"${String(a[k] ?? "").replace(/"/g,'""')}"`).join(","))).join("\n");
-  const u = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
-  Object.assign(document.createElement("a"), { href:u, download:`cytology-self-assessment-${new Date().toISOString().slice(0,10)}.csv` }).click();
+const copy = async (text, msgEl, area) => {
+  try { await navigator.clipboard.writeText(text); msgEl.textContent = "Copied."; }
+  catch (e) { if (area) { area.value = text; area.classList.remove("hidden"); area.focus(); area.select(); } msgEl.textContent = "Copying is blocked here: select the text and copy it."; }
 };
-$("#btnReset").onclick = () => { if (confirm("Erase all saved attempts on this device?")) { attempts = []; save(); renderStats([], "All attempts"); } };
-$("#btnHome").onclick = () => { clearInterval(timerH); show("vSetup"); updateCount(); };
+function csvText() {
+  const cols = ["t","mode","week","id","source","organ","system","ref","chose","mcOk","dx","tRes","self","keyed","dxQ","qOk","skipped","pts","max","score","secs"];
+  const cell = v => { let s = Array.isArray(v) ? v.map(x => x ? 1 : 0).join("") : String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };   // no cell may start a spreadsheet formula
+  return [cols.join(",")].concat(attempts.map(a => cols.map(k => cell(a[k])).join(","))).join("\n");
+}
+$("#btnCSV").onclick = () => {
+  try { const u = URL.createObjectURL(new Blob([csvText()], {type:"text/csv"}));
+    Object.assign(document.createElement("a"), { href:u, download:`cytology-self-assessment-${new Date().toISOString().slice(0,10)}.csv` }).click();
+    $("#csvMsg").textContent = "If no file was saved, use “Copy as CSV”."; } catch (e) { $("#csvMsg").textContent = "Download is blocked here: use “Copy as CSV”."; }
+};
+$("#btnCopyCSV").onclick = () => copy(csvText(), $("#csvMsg"), $("#csvArea"));
+let resetArmed = 0;
+$("#btnReset").onclick = () => {      // weekly-challenge results are kept: erasing must not buy a second attempt
+  if (Date.now() - resetArmed > 6000) { resetArmed = Date.now(); $("#csvMsg").textContent = "Press “Erase my attempt history” again within 6 seconds to confirm. This week's challenge result is kept."; return; }
+  resetArmed = 0; attempts = []; save(); $("#csvArea").classList.add("hidden"); $("#csvMsg").textContent = "Erased."; renderStats([], "All attempts");
+};
+const home = () => { clearInterval(timerH); session = null; header(); show("vSetup"); updateCount(); renderChallenge(); };
+$("#btnHome").onclick = home;
 $("#btnStats").onclick = () => renderStats(attempts, "All attempts");
 $("#btnStart").onclick = start;
-["ckMCOnly","ckMissed"].forEach(id => $("#"+id).addEventListener("change", updateCount));
+$("#btnChallenge").onclick = startChallenge;
+$("#btnChResult").onclick = () => { const w = isoWeek(); renderStats(chResults(w), `Weekly challenge ${w}`, w); };
+$("#btnBoard").onclick = board;
+["ckMCOnly","ckKeyOnly","ckMissed"].forEach(id => $("#"+id).addEventListener("change", updateCount));
 
+/* ---------- link-only list ---------- */
 const LINKS = window.LINK_CASES || [];
 function renderLinks() {
   if (!LINKS.length) { $("#linkCard").classList.add("hidden"); return; }
   const fill = (sel, key, name) => { const v = [...new Set(LINKS.map(l => l[key] || "(unspecified)"))].sort(); $(sel).innerHTML = `<option value="">All</option>` + v.map(x => `<option value="${esc(x)}">${esc(name ? name(x) : x)}</option>`).join(""); };
   fill("#linkSrc", "source", k => SRC_NAME[k] || k); fill("#linkOrg", "organ_system");
+  const ok = u => /^https?:\/\//.test(u || "");
   const draw = () => {
-    const S = $("#linkSrc").value, O = $("#linkOrg").value;
-    const L = LINKS.filter(l => (!S || (l.source || "(unspecified)") === S) && (!O || (l.organ_system || "(unspecified)") === O));
+    const So = $("#linkSrc").value, O = $("#linkOrg").value;
+    const L = LINKS.filter(l => (!So || (l.source || "(unspecified)") === So) && (!O || (l.organ_system || "(unspecified)") === O));
     $("#linkList").innerHTML = `<table><tr><th>Source</th><th>Case</th><th>Organ</th><th>Answer</th></tr>` + L.map(l => `<tr><td class="small">${esc(SRC_NAME[l.source] || l.source)}</td>
-      <td><a href="${esc(l.source_url)}" target="_blank" rel="noopener">${esc(l.title || l.id)}</a>${l.case_date ? ` <span class="muted small">${esc(l.case_date)}</span>` : ""}${l.source_document ? ` · <a href="${esc(l.source_document)}" target="_blank" rel="noopener">PDF</a>` : ""}</td>
+      <td>${ok(l.source_url) ? `<a href="${esc(l.source_url)}" target="_blank" rel="noopener noreferrer">${esc(l.link_title || "Open case")}</a>` : esc(l.link_title || "Case")}${l.case_date ? ` <span class="muted small">${esc(l.case_date)}</span>` : ""}${ok(l.source_document) ? ` · <a href="${esc(l.source_document)}" target="_blank" rel="noopener noreferrer">PDF</a>` : ""}</td>
       <td class="small">${esc(l.organ_system || "")}</td>
-      <td class="small">${(l.answer_diagnosis || l.answer_category) ? `<details><summary>show</summary>${esc([l.answer_category, l.answer_diagnosis].filter(Boolean).join(" — "))}</details>` : `<span class="muted">—</span>`}</td></tr>`).join("") + `</table>`;
+      <td class="small">${(l.answer_diagnosis || l.answer_category) ? `<details><summary>show</summary>${esc([l.answer_category, l.answer_diagnosis].filter(Boolean).join(" · "))}</details>` : `<span class="muted">–</span>`}</td></tr>`).join("") + `</table>`;
   };
   $("#linkSrc").onchange = $("#linkOrg").onchange = draw; draw();
 }
@@ -459,8 +839,9 @@ if (!CASES.length) { $("#noData").classList.remove("hidden"); }
 else {
   facet("fsSource", "source", k => SRC_NAME[k] || k);
   facet("fsOrgan", "organ_system");
-  facet("fsSystem", "reporting_system");
-  show("vSetup"); updateCount();
+  facet("fsSystem", "reporting_system", k => k === "(unspecified)" ? "(no category question)" : k);
+  home();
+}
 }
 </script>
 </body>

@@ -3,10 +3,11 @@
 
 Included: Papanicolaou Society thyroid atlas ("may be freely used for education", with credit),
 CytoJournal quiz cases (CC BY / BY-NC-SA), Libre Pathology and Wikimedia Commons (open licences).
-Images are resized to at most MAX_PX on the long side so the demo loads over a phone connection.
+Pictures are resized to at most MAX_PX on the long side so the demo loads over a phone connection.
+The audit is applied exactly as in the full build (teaching pictures after the answer, answer keys, sealed answers).
 Usage: python3 -I tools/make_demo.py [OUT_DIR]   (default cytology-quiz/demo, git-ignored)
 """
-import json
+import hashlib
 import os
 import random
 import shutil
@@ -15,53 +16,58 @@ from collections import defaultdict
 
 from PIL import Image, ImageFile, PngImagePlugin
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_quiz_data as B  # noqa: E402
+
 PngImagePlugin.MAX_TEXT_CHUNK = 64 * 1024 * 1024  # some Commons PNGs carry large metadata chunks
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_PX = 1600
 PER_THYROID_CAT = 5
-N_CYTOJOURNAL = 30
+N_CYTOJOURNAL = 34
+MAX_PRE, MAX_POST = 4, 4
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "demo")
-    with open(os.path.join(HERE, "cases.js"), encoding="utf-8") as fh:
-        cases = json.loads(fh.read().split("\n")[0][len("window.CASES = "):-1])
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(B.HERE, "demo")
+    cases, _, _, _ = B.build(audit=True)
     rnd = random.Random(7)
     by_cat = defaultdict(list)
     for c in cases:
-        if c["source"] == "papsoc_atlas":
+        if c["source"] == "papsoc_atlas" and c.get("answer_category"):
             by_cat[c["answer_category"]].append(c)
     pick = []
     for cat in sorted(by_cat):
         pick += rnd.sample(by_cat[cat], min(PER_THYROID_CAT, len(by_cat[cat])))
+    # journal quiz cases: first those that show every part of the flow (diagnosis question, follow-up questions, teaching pictures)
     cj = [c for c in cases if c["source"] == "cytojournal" and c.get("choices")]
-    pick += rnd.sample(cj, min(N_CYTOJOURNAL, len(cj)))
+    rnd.shuffle(cj)
+    cj.sort(key=lambda c: -((c["dx_q"] >= 0) + (len(c["choices"]) > c["dx_q"] + 1 >= 1) + bool(c["post"])))
+    pick += cj[:N_CYTOJOURNAL]
     pick += [c for c in cases if c["source"] in ("librepath", "wikimedia")]
+    for c in pick:
+        c["pre"], c["post"] = c["pre"][:MAX_PRE], c["post"][:MAX_POST]
 
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(os.path.join(out, "img"))
-    n = size = 0
-    for c in pick:
-        imgs = []
-        for im in c["images"][:4]:
-            n += 1
-            dst = f"img/{n:04d}.jpg"
-            with Image.open(os.path.join(HERE, im["file"])) as pic:
+    size = [0]
+
+    def put(file, made):
+        if file not in made:
+            rel = "img/" + hashlib.sha1(file.encode("utf-8")).hexdigest()[:20] + ".jpg"
+            with Image.open(os.path.join(B.HERE, file)) as pic:
                 pic = pic.convert("RGB")
                 pic.thumbnail((MAX_PX, MAX_PX), Image.LANCZOS)
-                pic.save(os.path.join(out, dst), "JPEG", quality=84, optimize=True, progressive=True)
-                w, h = pic.size
-            size += os.path.getsize(os.path.join(out, dst))
-            imgs.append({**im, "file": dst, "width": w, "height": h})
-        c["images"] = imgs
-    with open(os.path.join(out, "cases.js"), "w", encoding="utf-8") as fh:
-        fh.write("window.CASES = " + json.dumps(pick, ensure_ascii=False, separators=(",", ":")) + ";\n")
-        fh.write("window.LINK_CASES = [];\n")
-    shutil.copy2(os.path.join(HERE, "quiz.html"), os.path.join(out, "index.html"))
-    print(f"{out}: {len(pick)} cases, {n} images, {size / 1e6:.1f} MB")
+                pic.save(os.path.join(out, rel), "JPEG", quality=84, optimize=True, progressive=True)
+            size[0] += os.path.getsize(os.path.join(out, rel))
+            made[file] = rel
+        return made[file]
+
+    pub, n_img = B.finalize(pick, put=put, root=out)
+    B.write_js(os.path.join(out, "cases.js"), pub, [], pick, n_img)
+    shutil.copy2(os.path.join(B.HERE, "quiz.html"), os.path.join(out, "index.html"))
+    print(f"{out}: {len(pub)} cases, {n_img} pictures, {size[0] / 1e6:.1f} MB, cases.js {os.path.getsize(os.path.join(out, 'cases.js')) / 1e3:.0f} kB")
 
 
 if __name__ == "__main__":
