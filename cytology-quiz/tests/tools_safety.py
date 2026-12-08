@@ -460,6 +460,11 @@ def stubbed_runs(tmp):
     check(not odd, "lighter(): a 16-bit grey PNG, also one with alpha, stays grey and keeps its colour profile" + (f" ({'; '.join(odd)})" if odd else ""))
     odd = differing([("16-bit grey with a colour key", grey16(levels, key=levels[1]), [16, 255, 160])])
     check(not odd, "lighter(): the colour key of a 16-bit grey PNG is shown white" + odd)
+    data = io.BytesIO()
+    Image.new("RGBA", (96, 32), (200, 30, 30, 255)).save(data, "PNG")
+    got = made("tint.png", data.getvalue())
+    red = Image.open(io.BytesIO(got[2])).convert("RGB").getpixel((16, 16)) if got[2] else None
+    check(got[3] == "RGB" and red is not None and red[0] > 170 and max(red[1:]) < 70, f"lighter(): a colour PNG with transparency stays a colour picture (mode {got[3]}, {red})")
 
     def exif(*entries):
         """An EXIF block with one directory of the given entries (tag, kind, count, value)."""

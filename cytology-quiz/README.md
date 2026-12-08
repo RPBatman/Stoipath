@@ -219,20 +219,25 @@ python3 -I tools/package_bundle.py --max-px 1600 --zip   # a lighter copy for a 
 `--max-px N` makes every picture a JPEG of at most N pixels on its long side. Refused before anything of an earlier
 run is removed: a value below 400, a machine without Pillow, and a picture that cannot be read at all (every picture
 is decoded in full first, which adds about a minute). A picture that is damaged or cut short does not stop the run: it
-is kept as far as it can be read and named in a warning, with a count in the last line. A JPEG that already fits is
+is kept as far as it can be read and named in a warning, with a count in the last line (an animated GIF cut short
+behind its first frame is such a picture; of a sound animated picture the first frame is kept, with a warning). A JPEG that already fits is
 copied as it is, and so is an MPO (a JPEG with further pictures behind the first). The others are re-encoded so that
 they look as the original does in Chromium:
 
 - the colour profile is kept, and print (CMYK) colours are taken through their profile;
 - a PNG that states its gamma and sRGB primaries without a profile is converted the way the browser converts it (319
   pictures); so is a PNG with a gamma alone, unless the value is within 5% of 1/2.2, where the browser shows it as
-  stored, and a grey PNG whatever its primaries. A colour PNG with other primaries, and a PNG with a cICP chunk, are
-  kept as stored with a warning (none in the collection);
-- a JPEG or PNG is turned when its orientation is stored the way the browser accepts (one SHORT, 1 to 8), an AVIF by
-  its own turn; WebP and an orientation that stands only in XMP are not followed;
+  stored, and a grey PNG whatever its primaries. The gamma that counts is that of the first gAMA chunk the browser
+  reads (right checksum, four bytes, not zero). Not in the collection: a PNG that names sRGB by number (a cICP chunk)
+  is kept as stored; one that names another colour space that way is converted by its profile or gamma with a warning
+  that a browser may show it differently; a colour PNG with other primaries is kept as stored with a warning;
+- a JPEG is turned when its first Exif segment that is not empty stores the orientation the way the browser accepts
+  (one SHORT, 1 to 8), a PNG by its first eXIf chunk with a right checksum, an AVIF by its own turn; WebP and an
+  orientation that stands only in XMP are not followed;
 - anything drawn on transparency is put on white (seven teaching pictures carry dark caption text there), and so is
-  the colour key of a 16-bit grey PNG. A picture with transparency and a colour profile is flattened first and keeps
-  the profile, so half-transparent areas can differ from the browser (the three such pictures compare well).
+  the colour key of a 16-bit grey PNG; a 16-bit grey PNG, with or without transparency, stays grey and keeps its
+  profile. A picture with transparency and a colour profile is flattened first and keeps the profile, so
+  half-transparent areas can differ from the browser (the three such pictures compare well).
 
 With 1600 the collection is 1.2 GB instead of 2.8 GB (5,688 pictures, 1,217 of them re-encoded); the zoom then stops at
 1600 pixels for those. Every re-encoded picture was compared with its original, and a sample of 50 in Chromium; the
@@ -241,7 +246,8 @@ CMYK JPEGs without a profile (Bethesda cervical atlas and PSC thyroid atlas) fit
 on how to show such a picture, in the full build either. The full-size build is the reference.
 
 `--sources` with a key that no case and no link-only case carries is refused before anything is removed, with the list
-of keys, and so is a selection that leaves nothing.
+of keys, and so is a selection that leaves nothing or an empty value (what a script passes when its variable is not
+set).
 
 Every bundle carries a `README.txt` for the person who receives only the folder: how to open it, that all parts of a
 split download go into one folder, where results are kept, and the terms of use.
@@ -279,7 +285,8 @@ such as `.cache/`, and the output of another of these tools. A run that is inter
 accepts again. The zip holds exactly the files of that run; it is written as `<out>.zip.part` and takes its name only
 when complete, so a zip under its name is always whole (a part file left by a killed run is replaced by the next run
 with `--zip`). `package_bundle` also refuses, before anything is removed, an earlier output whose `README.txt` is not
-its own, a part file that is not its own, and an output folder, `img/` folder or zip that cannot be written. Any other
+wholly a text the tool has written (a line added by hand makes it someone else's: move the file away first), a part
+file that is not its own, and an output folder, `img/` folder or zip that cannot be written. Any other
 file error ends the run with one line and exit 1; the output is then incomplete and the next run starts it again.
 
 The record format is defined in [SCHEMA.md](SCHEMA.md).
