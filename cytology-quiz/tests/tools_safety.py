@@ -2,18 +2,22 @@
 """The output-folder tools must never delete or overwrite what they did not make.
 
 Refusals are tried in a stub copy of the tools (so a fault cannot touch the real project); normal runs use the real
-tools and write only into a temporary folder. Prints one line per check, exits 1 on any failure.
+tools and write only into a temporary folder. What package_bundle --max-px makes of pictures is tried on pictures made
+here with Pillow (skipped without it). Prints one line per check, exits 1 on any failure.
 Usage: python3 -I tests/tools_safety.py
 """
 import importlib.util
+import io
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import zipfile
+import zlib
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = [sys.executable, "-I"]
@@ -42,8 +46,8 @@ def run(args, cwd):
     return subprocess.run(PY + args, cwd=cwd, capture_output=True, text=True)
 
 
-def refused(tmp, name, tool_args, cwd, watch, setup=None):
-    """Run a tool that must refuse: exit 2, one message line, `watch` folder identical afterwards."""
+def refused(tmp, name, tool_args, cwd, watch, setup=None, says=""):
+    """Run a tool that must refuse: exit 2, one message line (holding `says`), `watch` folder identical afterwards."""
     if setup:
         setup()
     before = listing(watch)
@@ -51,7 +55,7 @@ def refused(tmp, name, tool_args, cwd, watch, setup=None):
     r = run(tool_args, cwd)
     same = listing(watch) == before
     msg = r.stderr.strip().splitlines()
-    check(r.returncode == 2 and same and len(msg) == 1 and msg[0].endswith("nothing was changed") and time.time() - t < 20, f"refused: {name}" + ("" if same else " (CHANGED FILES)") + ("" if r.returncode == 2 else f" (exit {r.returncode}: {r.stderr.strip()[-120:]})"))
+    check(r.returncode == 2 and same and len(msg) == 1 and msg[0].endswith("nothing was changed") and says in msg[0] and time.time() - t < 20, f"refused: {name}" + ("" if same else " (CHANGED FILES)") + ("" if r.returncode == 2 else f" (exit {r.returncode}: {r.stderr.strip()[-120:]})"))
 
 
 def put(path, data="x" * 100):
@@ -116,6 +120,17 @@ def stub_refusals(tmp):
     refused(tmp, "package_bundle --zip over a zip it did not make", tools["package_bundle"] + [os.path.join(tmp, "yy"), "--zip"], proj, tmp)
     os.symlink(os.path.join(tmp, "yy.zip"), os.path.join(tmp, "xx.zip"))
     refused(tmp, "package_bundle --zip over a link to a zip", tools["package_bundle"] + [os.path.join(tmp, "xx"), "--zip"], proj, tmp)
+    # a README.txt someone wrote into an earlier output, and a file of theirs under the name of the unfinished zip
+    mine = os.path.join(tmp, "mine")
+    for f in ("cases.js", "quiz.html", os.path.join("img", "0123456789ab.jpg")):
+        put(os.path.join(mine, f))
+    put(os.path.join(mine, ".quiz_output"), "package_bundle\n")
+    put(os.path.join(mine, "README.txt"), "Notes of the training lead\n")
+    refused(tmp, "package_bundle over an earlier output with a README.txt it did not write", tools["package_bundle"] + [mine], proj, tmp, says="README.txt")
+    put(earlier + ".zip.part", "notes of my own")
+    refused(tmp, "package_bundle --zip beside a file of someone else's named like its unfinished zip", tools["package_bundle"] + [earlier, "--zip"], proj, tmp, says="earlier.zip.part")
+    if os.path.exists(earlier + ".zip.part"):
+        os.remove(earlier + ".zip.part")
     # a folder whose marker name is taken by a folder of someone else's
     put(os.path.join(tmp, "mk", "cases.js"))
     put(os.path.join(tmp, "mk", ".quiz_output", "notes.txt"))
@@ -191,6 +206,150 @@ def direct_checks(tmp):
     check(not bad, "a clear() stopped half-way leaves a folder the tool accepts again" + (f" (refused after {'; '.join(bad)})" if bad else ""))
 
 
+STUBBED = '''import os, sys
+sys.path.insert(0, os.path.join(sys.argv[1], "tools"))
+import package_bundle as P
+pictures = sys.argv[2].split(",")
+def build(audit=True):
+    P.B.MARK.update(vocab=[], rows={}, sys={}, labels={})
+    cases = [{"id": f"made-{i}", "source": "made", "pre": [{"file": "src/" + f}], "post": [], "dx_q": -1, "cat_is_dx": False,
+              "answer_diagnosis": "something", "organ_system": "Other"} for i, f in enumerate(pictures)]
+    return cases, [{"source": "linked", "source_url": "https://example.org/case"}], {}, {}
+P.B.build = build
+if os.environ.get("STUBBED_ZIP_FAILS"):            # stands for a disk that fills up while the zip is written
+    def write(self, *args, **kw):
+        raise OSError(28, "No space left on device")
+    P.zipfile.ZipFile.write = write
+sys.argv = sys.argv[:1] + sys.argv[3:]
+P.main()
+'''
+
+
+def stubbed(tmp, pictures, *args):
+    """The arguments for run(): the stub's package_bundle with its real main(), over cases made up of the named pictures of proj/src."""
+    return [os.path.join(tmp, "stubbed.py"), os.path.join(tmp, "proj"), ",".join(pictures)] + list(args)
+
+
+def png_with(pic, *chunks):
+    """The picture as the bytes of a PNG file, with the given chunks (type, data) put in right after its header chunk."""
+    data = io.BytesIO()
+    pic.save(data, "PNG")
+    data = data.getvalue()
+    return data[:33] + b"".join(struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d)) for t, d in chunks) + data[33:]
+
+
+def stubbed_runs(tmp):
+    """What package_bundle must settle before it clears an earlier output, and what --max-px makes of pictures made up here."""
+    proj, src = os.path.join(tmp, "proj"), os.path.join(tmp, "proj", "src")
+    with open(os.path.join(tmp, "stubbed.py"), "w", encoding="utf-8") as fh:
+        fh.write(STUBBED)
+    put(os.path.join(src, "a.jpg"))                # without --max-px a picture is copied unread
+    pk = os.path.join(tmp, "pk")
+    r = run(stubbed(tmp, ["a.jpg"], pk, "--zip"), proj)
+    check(r.returncode == 0 and os.path.isfile(pk + ".zip") and not os.path.exists(pk + ".zip.part"),
+          "package_bundle over made-up cases: the zip is there and no part file is left" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
+    refused(tmp, "package_bundle --sources with a key no case carries, over its earlier output", stubbed(tmp, ["a.jpg"], pk, "--sources", "made,nosuch", "--zip"), proj, tmp, says="nosuch")
+    refused(tmp, "package_bundle --sources that leaves nothing", stubbed(tmp, ["a.jpg"], pk, "--sources", ","), proj, tmp, says="--sources")
+    r = run(stubbed(tmp, ["a.jpg"], pk, "--sources", "made,linked"), proj)
+    check(r.returncode == 0, "package_bundle --sources takes a key that only link-only cases carry" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
+    # a run that fails while it writes the zip: one line, and the zip of the earlier run is still whole
+    with open(pk + ".zip", "rb") as fh:
+        earlier = fh.read()
+    os.environ["STUBBED_ZIP_FAILS"] = "1"
+    r = run(stubbed(tmp, ["a.jpg"], pk, "--zip"), proj)
+    del os.environ["STUBBED_ZIP_FAILS"]
+    said = r.stderr.strip().splitlines()
+    whole = os.path.isfile(pk + ".zip") and not os.path.exists(pk + ".zip.part")
+    if whole:
+        with open(pk + ".zip", "rb") as fh:
+            whole = fh.read() == earlier
+    check(r.returncode == 1 and len(said) == 1 and said[0].startswith("error: ") and "nothing was changed" not in said[0] and whole,
+          "package_bundle failing while it writes the zip says so in one line and leaves the earlier zip whole, with no part file"
+          + ("" if whole else " (ZIP CHANGED)") + ("" if r.returncode == 1 and len(said) == 1 else f" (exit {r.returncode}: {r.stderr.strip()[-200:]})"))
+    try:
+        from PIL import Image
+    except ImportError:
+        print("skip package_bundle --max-px over made-up pictures (Pillow is not installed)")
+        return
+    # damaged pictures: one that cannot be read stops the run before anything is cleared, one that is cut short is kept with a warning
+    sound = Image.linear_gradient("L").resize((640, 480)).convert("RGB")
+    sound.save(os.path.join(src, "whole.png"))
+    sound.save(os.path.join(src, "whole.jpg"), quality=90)
+    with open(os.path.join(src, "whole.jpg"), "rb") as fh:
+        jpeg = fh.read()
+    for name, data in (("headers.jpg", jpeg[:jpeg.rindex(b"\xff\xda")]), ("half.jpg", jpeg[:len(jpeg) // 2]), ("text.jpg", b"not a picture\n")):
+        with open(os.path.join(src, name), "wb") as fh:
+            fh.write(data)
+    lt = os.path.join(tmp, "lt")
+    r = run(stubbed(tmp, ["whole.png", "whole.jpg"], lt, "--max-px", "400", "--zip"), proj)
+    check(r.returncode == 0 and len(os.listdir(os.path.join(lt, "img"))) == 2, "package_bundle --max-px over made-up pictures" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
+    for name, what in (("headers.jpg", "a JPEG cut before its picture data"), ("text.jpg", "a text file named .jpg")):
+        refused(tmp, f"package_bundle --max-px with {what}, over its earlier output", stubbed(tmp, ["whole.png", name], lt, "--max-px", "400", "--zip"), proj, tmp, says="src/" + name)
+    r = run(stubbed(tmp, ["whole.png", "half.jpg"], lt, "--max-px", "400"), proj)
+    said = r.stderr.strip().splitlines()
+    check(r.returncode == 0 and len(os.listdir(os.path.join(lt, "img"))) == 2 and len(said) == 2 and all(x.startswith("warning: ") for x in said)
+          and "src/half.jpg" in said[0] and " 1 " in said[1], "package_bundle --max-px keeps a picture that is cut short and says so"
+          + ("" if r.returncode == 0 and len(said) == 2 else f" (exit {r.returncode}: {r.stderr.strip()[-200:]})"))
+    # lighter() itself: colours and turning as a browser shows the original
+    spec = importlib.util.spec_from_file_location("stub_package_bundle", os.path.join(proj, "tools", "package_bundle.py"))
+    pb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pb)
+    out, notes = os.path.join(tmp, "direct"), []
+    os.makedirs(os.path.join(out, "img"))
+    convert = pb.lighter(out, 400, warn=notes.append)
+
+    def made(name, data):
+        """The picture `data` after lighter(): its size and the grey value in the middle of each 32-pixel patch of its top row."""
+        with open(os.path.join(src, name), "wb") as fh:
+            fh.write(data)
+        with Image.open(os.path.join(out, convert("src/" + name, {}))) as pic:
+            return pic.size, [pic.convert("L").getpixel((x, 16)) for x in range(16, min(pic.width, 96), 32)]
+
+    steps = Image.new("RGB", (96, 32))
+    for i, v in enumerate((16, 64, 160)):
+        steps.paste((v, v, v), (32 * i, 0, 32 * i + 32, 32))
+    gama = lambda g: (b"gAMA", struct.pack(">I", g))
+    chrm = (b"cHRM", struct.pack(">8I", 31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000))     # the primaries of sRGB
+    want = (("gAMA 1.0 with cHRM", [gama(100000), chrm], [71, 137, 208]), ("gAMA 1.0 alone", [gama(100000)], [71, 137, 208]),
+            ("gAMA 0.43181 alone", [gama(43181)], [5, 57, 158]), ("gAMA 0.43182 alone", [gama(43182)], [16, 64, 160]),
+            ("gAMA 0.47727 alone", [gama(47727)], [16, 64, 160]), ("gAMA 0.47728 alone", [gama(47728)], [10, 66, 165]),
+            ("cICP with gAMA 1.0 and cHRM", [(b"cICP", bytes([1, 13, 0, 1])), gama(100000), chrm], [16, 64, 160]))
+    odd = []
+    for n, (what, chunks, values) in enumerate(want):
+        got = made(f"colour{n}.png", png_with(steps, *chunks))[1]
+        if len(got) != 3 or max(abs(a - b) for a, b in zip(got, values)) > 2:
+            odd.append(f"{what}: {got}, not {values}")
+    check(not odd, "lighter(): a PNG with gAMA is converted as a browser shows it (with cHRM, alone inside and outside 0.43182 to 0.47727, not with cICP)"
+          + (f" ({'; '.join(odd)})" if odd else ""))
+    check(len([x for x in notes if "cICP" in x]) == 1 and len(notes) == 1, "lighter(): a PNG with cICP is kept as stored, with a warning" + (f" ({notes})" if len(notes) != 1 else ""))
+
+    def exif(kind, value):
+        """An EXIF block with one entry, the orientation, stored as SHORT (kind 3) or LONG (kind 4)."""
+        return b"II*\0" + struct.pack("<IH", 8, 1) + struct.pack("<HHI", 0x0112, kind, 1) + value + b"\0\0\0\0"
+
+    def jpeg_with(block):
+        data = io.BytesIO()
+        Image.linear_gradient("L").resize((600, 300)).convert("RGB").save(data, "JPEG", exif=b"Exif\0\0" + block)
+        return data.getvalue()
+    small = Image.linear_gradient("L").resize((80, 40)).convert("RGB")
+    sizes = {"JPEG, orientation 6 as SHORT": (made("turn1.jpg", jpeg_with(exif(3, b"\6\0\0\0")))[0], (200, 400)),
+             "JPEG, orientation 6 as LONG": (made("turn2.jpg", jpeg_with(exif(4, b"\6\0\0\0")))[0], (400, 200)),
+             "PNG, orientation 6 as SHORT": (made("turn1.png", png_with(small, (b"eXIf", exif(3, b"\6\0\0\0"))))[0], (40, 80)),
+             "PNG, orientation 6 as LONG": (made("turn2.png", png_with(small, (b"eXIf", exif(4, b"\6\0\0\0"))))[0], (80, 40)),
+             "PNG, eXIf chunk beginning with Exif": (made("turn3.png", png_with(small, (b"eXIf", b"Exif\0\0" + exif(3, b"\6\0\0\0"))))[0], (80, 40))}
+    odd = [f"{k}: {got}, not {size}" for k, (got, size) in sizes.items() if got != size]
+    check(not odd, "lighter(): a JPEG or PNG is turned by an orientation stored as one SHORT, and not otherwise" + (f" ({'; '.join(odd)})" if odd else ""))
+    data = io.BytesIO()
+    small.save(data, "MPO", save_all=True, append_images=[small])
+    made("two.jpg", data.getvalue())
+    with open(os.path.join(out, convert("src/two.jpg", {})), "rb") as fh:
+        check(fh.read() == data.getvalue() and len(notes) == 1, "lighter(): an MPO that fits is copied as a JPEG is, without a warning")
+    chunks, pb.png_chunks = pb.png_chunks, None    # a fault in the careful conversion must not stop a run that has cleared the earlier output
+    size = made("plain.png", png_with(small))[0]
+    pb.png_chunks = chunks
+    check(size == (80, 40) and len(notes) == 2 and "src/plain.png" in notes[1], "lighter(): a picture whose careful conversion fails is still converted, with a warning")
+
+
 def real_runs(tmp):
     b = os.path.join(tmp, "b")
     args = ["tools/package_bundle.py", b + os.sep, "--sources", "wikimedia,librepath", "--zip"]
@@ -199,10 +358,13 @@ def real_runs(tmp):
     if r1.returncode:
         return
     put(os.path.join(tmp, "elsewhere.txt"))
+    zp = b + ".zip"
+    with open(zp, "rb") as fh, open(zp + ".part", "wb") as part:      # what a run killed while writing its zip leaves behind
+        part.write(fh.read(5000))
     r2 = run(args, HERE)      # on its own earlier output
     check(r2.returncode == 0, "package_bundle second run on its own output" + ("" if r2.returncode == 0 else ": " + r2.stderr[-200:]))
-    zp = b + ".zip"
     check(os.path.isfile(zp) and not os.path.exists(os.path.join(b, "b.zip")), "zip sits beside the folder")
+    check(zipfile.ZipFile(zp).testzip() is None and not os.path.exists(zp + ".part"), "the part file of a stopped run is replaced, and none is left after the run")
     names = set(zipfile.ZipFile(zp).namelist())
     made = {"b/" + f.replace(os.sep, "/") for f, s in listing(b).items() if s is not None and f != ".quiz_output"}
     check(names == made and len(names) > 3, f"zip entries equal the files of the run ({len(names)})")
@@ -214,6 +376,7 @@ def real_runs(tmp):
     r3 = run(args, HERE)
     check(r3.returncode == 2 and os.path.exists(stray), "package_bundle refuses its own folder once a stray file is in img/")
     os.remove(stray)
+    refused(tmp, "package_bundle --sources with a misspelt key, over its earlier output", ["tools/package_bundle.py", b, "--sources", "wikimedia,librepth", "--zip"], HERE, tmp, says="librepth")
     lighter_run(tmp)
     n = os.path.join(tmp, "n")
     for i in (1, 2):
@@ -240,7 +403,7 @@ def lighter_run(tmp):
     for f in pics:
         with Image.open(os.path.join(m, "img", f)) as pic:
             pic.load()
-            if not (f.endswith(".jpg") and pic.format == "JPEG" and max(pic.size) <= 500 and pic.mode in ("RGB", "L", "CMYK")):
+            if not (f.endswith(".jpg") and pic.format in ("JPEG", "MPO") and max(pic.size) <= 500 and pic.mode in ("RGB", "L", "CMYK")):
                 odd.append(f"{f} {pic.format} {pic.size} {pic.mode}")
     check(pics and not odd, f"--max-px 500: {len(pics)} pictures, all JPEG of at most 500 pixels" + (f" (not: {'; '.join(odd[:3])})" if odd else ""))
     check({os.path.splitext(f)[0] for f in pics} == full, "--max-px keeps the picture names of the full-size run")
@@ -271,6 +434,7 @@ def main():
     try:
         stub_refusals(tmp)
         direct_checks(tmp)
+        stubbed_runs(tmp)
         real_runs(tmp)
         demo_run(tmp)
     finally:

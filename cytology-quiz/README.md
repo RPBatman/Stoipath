@@ -226,8 +226,12 @@ works without an administrator:
 1. `python3 -I tools/package_bundle.py --max-px 1600 --zip`, and upload the one zip to the Files of a **private** team
    of the programme. No sharing link for "anyone" or for the whole organisation: see the ⚠ sources in `SOURCES.md`.
 2. Each trainee downloads the zip, unpacks it to a folder on their own computer and opens `quiz.html` in Edge or
-   Chrome. A phone or tablet cannot run the quiz from a folder. The page says on its first screen when pictures are
-   missing (a download unpacked only in part, a folder still syncing).
+   Chrome. A phone or tablet cannot run the quiz from a folder. The first screen says so when a large part of the
+   pictures is missing (a download unpacked only in part, a folder still syncing): it tries 12 pictures spread over
+   the collection. A smaller gap is reported when a picture of a case fails to load. The note stays until the page is
+   reloaded and asks not to start or continue the weekly challenge until the folder is complete. Not noticed: a
+   picture file that was cut short by an interrupted copy loads without a message and shows only its upper part;
+   unpack or copy the collection again when a picture looks like that.
 3. Results stay in each trainee's browser (in Chrome and Edge all pages opened from disk share one store per browser
    profile, so two people on one Windows account see each other's results). For the weekly challenge, trainees post
    their result line in the channel and anyone pastes the lines into the leaderboard box.
@@ -270,7 +274,9 @@ node tests/flow.js                                               # each kind of 
 node tests/integrity.js                                          # two tabs, skip, storage refused, leaderboard input, a rebuilt collection
 node tests/marking.js                                            # the marking rules on the page, and cases.js without usable marking tables
 node tests/soak.js 300 7                                         # random walk over 300 cases with invariants checked
-node tests/folder.js                                             # opened from a folder (file://): pictures missing or all there, phone-width reveal and results
+node tests/folder.js                                             # opened from a folder (file://) and over a port of its own: pictures missing or all there, no cases.js,
+                                                                 # the link to the teaching pictures on a phone and a wide screen, phone-width results
+                                                                 # (QUIZ_PAGE=/path/to/quiz.html tests another copy of the page with this folder's data)
 (cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build
 python3 -I tools/audit_dxkeys.py --parity                        # the page marks typed answers exactly as tools/dxmatch.py
 python3 -I tools/dxmatch.py                                      # the marking rules on their own examples

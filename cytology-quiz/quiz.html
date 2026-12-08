@@ -377,7 +377,10 @@ const RANGE = new RegExp("(^|[^a-z0-9])(" + ROMAN + ")[ \\t\\r\\n]*[-~\\u2010-\\
 const ROMAN_ONLY = new RegExp("^" + ROMAN + "$"), NUMBER = new RegExp("^(?:" + ROMAN + "|[0-9]+)$");
 const VOCAB = new Set();                                                                // stems of the words of all answer keys
 const stem = w => w.length > 4 && w.endsWith("s") && !/(ss|is|us)$/.test(w) ? w.slice(0, -1) : w;
-function setVocab(ws) { VOCAB.clear(); for (const w of ws) VOCAB.add(stem(w)); }
+// words of their own that lie one slip from a word of the answer keys without being in a key themselves (injection / infection)
+const REAL = ["injection", "osteoblast", "osteoblastic", "torulopsis", "paranasal", "desmoid", "chordoid", "structure", "strumal", "gastrin", "microcytic", "endocervicosis",
+              "hematic", "lipidic", "premenopausal"];
+function setVocab(ws) { VOCAB.clear(); for (const w of ws) VOCAB.add(stem(w)); for (const w of REAL) VOCAB.add(stem(w)); }
 function fold(s) {
   s = String(s).toLowerCase().normalize("NFKD");                                       // NFKD: full-width letters and ligatures become plain letters
   s = s.replace(/[\u0300-\u036f\u00ad\u200b-\u200d\u2060\ufeff]/g, "");                // accents; soft hyphens and zero-width characters, which a pasted text may carry inside a word
@@ -471,14 +474,24 @@ function slip(t, x) {                                                   // is th
   if (PAIRS.some(([a, b]) => (t.startsWith(a) && x.startsWith(b)) || (t.startsWith(b) && x.startsWith(a)))) return false;
   return osa(t, x, slack) <= slack;
 }
-const OTHER_THING = ["itis", "oma", "oid", "osum"];                    // endings that make another diagnosis of a word: thyroid/thyroiditis
-function shortFor(t, x) {                                               // is the typed word t the key word x cut short?
+const OTHER_THING = ["itis", "oma", "oid", "osum"];                    // endings that make another diagnosis of a word: thyroid/thyroiditis, lipoblast/lipoblastoma
+const LATIN = [["al", "is"], ["ar", "is"], ["ic", "a"]];               // the English adjective is not the Latin name: intestinal/intestinalis, cystic/cystica
+function shortFor(t, x) {                                               // is the typed word t the key word x cut short (thyroidit for thyroiditis)?
   if (!(t.length >= 6 && x.startsWith(t) && t.length >= 0.6 * x.length)) return false;
-  return !(VOCAB.has(t) && OTHER_THING.some(e => x.endsWith(e) && !t.endsWith(e)));
+  if (OTHER_THING.some(e => x.endsWith(e) && x.length - t.length >= e.length)) return false;   // not when it stops in front of an ending that names something else
+  return !LATIN.some(([a, b]) => t.endsWith(a) && x === t + b);
 }
 function wordHit(x, toks) {
   x = stem(x);
-  return toks.some(t => { t = stem(t); return t === x || slip(t, x) || shortFor(t, x); });
+  return toks.some((raw, i) => {
+    const t = stem(raw);
+    if (t === x || slip(t, x) || (!raw.endsWith("o") && shortFor(t, x))) return true;      // "lympho", "pseudo", "hepato" begin a compound; they are no key word cut short
+    if (i + 1 < toks.length && raw.length >= 3 && toks[i + 1].length >= 3 && x.startsWith(raw)) {   // a compound typed in two parts: "muco-epidermoid", "adeno carcinoma"
+      const both = stem(raw + toks[i + 1]);
+      return both === x || slip(both, x);
+    }
+    return false;
+  });
 }
 const synWords = new Map();                                             // synonym -> [its words, does it contain a denial word]
 function synOf(syn) {

@@ -175,7 +175,7 @@ const layout = page => page.evaluate(() => {
     const st = await layout(page);
     ok(before.top < -200 && Math.abs(st.top) <= 2 && st.teaching && x && st.on === x.c.pre.length, `phone: the link brings the viewer back to the top of the screen (from ${before.top} px) on the first teaching picture ` + JSON.stringify({ top: st.top, on: st.on }));
     ok(st.href === before.href && st.y > 0, 'phone: the link leaves the address alone and the page does not jump to its top ' + JSON.stringify({ same: st.href === before.href, y: st.y }));
-    ok(!before.firstTeachingInStrip && st.onInStrip, 'phone: the strip of thumbnails is moved to the teaching picture that is shown ' + JSON.stringify({ before: before.firstTeachingInStrip, after: st.onInStrip }));
+    ok(!before.firstTeachingInStrip && st.teaching && st.onInStrip, 'phone: the strip of thumbnails is moved to the teaching picture that is shown ' + JSON.stringify({ before: before.firstTeachingInStrip, after: st.onInStrip }));
     x = await openCase(page, zero);
     ok(x && await answerWrong(page) && !(await vis(page, '#postNote')), 'phone: a case without teaching pictures after one with some: no note' + (x ? ' (' + x.c.id + ')' : '') + ' "' + await noteAfter(page) + '"');
     x = await openCase(page, single);

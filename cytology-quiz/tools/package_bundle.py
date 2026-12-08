@@ -127,7 +127,7 @@ def pillow():
 
 
 SRGB_XY = (0.3127, 0.329, 0.64, 0.33, 0.3, 0.6, 0.15, 0.06)   # white point and primaries of sRGB, as a PNG's cHRM lists them
-GAMMA_ALONE = (43182, 47727)                                   # gAMA values (gamma x 100000) that browsers leave as stored in a PNG without cHRM
+GAMMA_ALONE = (43182, 47727)                                   # a PNG's gAMA (x 100000) that browsers ignore when it comes without cHRM: within 5% of 1/2.2
 TURNS = {2: 0, 3: 3, 4: 1, 5: 5, 6: 4, 7: 6, 8: 2}             # EXIF orientation -> Image.Transpose
 
 
@@ -141,7 +141,8 @@ def gamma_table(gamma):
 
 
 def png_chunks(src):
-    """The first cICP and eXIf chunk a PNG file holds before its picture data, as stored (Pillow does not report cICP and alters eXIf)."""
+    """The header chunk and the first cICP and eXIf chunk a PNG file holds before its picture data, as stored (Pillow does not report
+    cICP and alters eXIf)."""
     found = {}
     with open(src, "rb") as fh:
         if fh.read(8) == b"\x89PNG\r\n\x1a\n":
@@ -150,7 +151,7 @@ def png_chunks(src):
                 size, kind = struct.unpack(">I4s", head) if len(head) == 8 else (0, b"IEND")
                 if kind in (b"IDAT", b"IEND"):
                     break
-                if kind in (b"cICP", b"eXIf") and kind not in found:
+                if kind in (b"IHDR", b"cICP", b"eXIf") and kind not in found:
                     found[kind] = fh.read(size)
                     fh.seek(4, 1)
                 else:
@@ -248,7 +249,8 @@ def lighter(out, max_px, warn=None):
             if xy is None:                             # gamma alone: converted unless it is close to that of sRGB
                 known = not GAMMA_ALONE[0] <= round(gamma * 100000) <= GAMMA_ALONE[1]
             else:                                      # with primaries: converted when they are those of sRGB; grey has no use for them
-                known = grey or all(abs(a - b) < 0.002 for a, b in zip(xy, SRGB_XY))
+                known = grey or chunks.get(b"IHDR", b"")[9:10] in (b"\0", b"\4")     # the file's own word: Pillow opens 16-bit grey with alpha as RGBA
+                known = known or all(abs(a - b) < 0.002 for a, b in zip(xy, SRGB_XY))
                 if not known:
                     warn(f"{file}: PNG with its own primaries and no colour profile; colours are kept as stored")
             if known:
