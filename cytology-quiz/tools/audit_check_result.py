@@ -10,6 +10,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # the tools import each other, also under python3 -I
 A = os.path.join(HERE, ".cache", "audit")
 KIND = {"cytology", "cell_block", "histology", "ihc_special", "radiology", "gross_clinical", "diagram_text", "composite_mixed", "other"}
 STAIN = {"pap", "romanowsky", "he", "ihc", "special", "other", "na"}
@@ -98,7 +99,6 @@ def check_letters(ans, n, where, errs):
 
 
 def check_decisions(res, shard, errs):
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     recs = {c["record"]["id"]: c["record"] for c in shard["cases"]}
     check_keys([c.get("id") for c in res.get("cases", [])], list(recs), "case ids", errs)
     for d in res.get("cases", []):
@@ -142,7 +142,6 @@ def check_decisions(res, shard, errs):
 
 
 def check_rows(res, shard, errs):
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     rows = {r["row"]: r for r in shard["rows"]}
     check_keys([r.get("row") for r in res.get("rows", [])], list(rows), "rows", errs)
     for d in res.get("rows", []):
