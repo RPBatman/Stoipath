@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cytopathology interpretation self-assessment</title>
+<meta name="claude:search" content="A cytopathology self-assessment quiz for pathology residents. Each case shows history and zoomable full-size cytology images; you choose a reporting-system category and a diagnosis, then see the reference answer, discussion and source credit. A results page tracks accuracy by category with confusion matrices. Also called a cytology unknowns quiz or slide self-test.">
 <style>
   :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#dedcd6; --acc:#3d5a80;
           --ok:#2e7d4f; --okbg:#e3f2e8; --bad:#b3261e; --badbg:#fbe6e4; --part:#8a6d00; --partbg:#fff4cc; }
@@ -205,8 +206,9 @@ for (const s in OPTIONS) {
 }
 const hasMC = c => !!(c.reporting_system && c.answer_category && OPTIONS[c.reporting_system] && OPTIONS[c.reporting_system].length >= 3);
 
-let attempts = JSON.parse(localStorage.getItem(LS) || "[]");
-const save = () => localStorage.setItem(LS, JSON.stringify(attempts));
+let attempts = [];
+try { attempts = JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) { attempts = []; }
+const save = () => { try { localStorage.setItem(LS, JSON.stringify(attempts)); } catch (e) {} };
 let session = null; // {ids, i, results:[], start}
 
 function show(v) { for (const id of ["vSetup","vCase","vStats"]) $("#"+id).classList.toggle("hidden", id !== v); window.scrollTo(0,0); }

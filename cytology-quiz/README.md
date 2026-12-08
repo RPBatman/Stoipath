@@ -43,6 +43,12 @@ each site, its terms, and what was left out.
 Scoring: each case scores the mean of its parts. The parts are the category (right or wrong), each source question
 (right or wrong), and your self-grade (1, 0.5 or 0).
 
+## Phone demo
+
+`python3 -I tools/make_demo.py` builds `demo/` (git-ignored): 80 cases with images resized to 1600 px, taken only from
+sources that allow educational reuse (Papanicolaou Society thyroid atlas, CytoJournal, Libre Pathology, Wikimedia
+Commons). It is small enough to host and open on a phone.
+
 ## Rebuild or refresh the data
 
 The hosts each scraper needs must be allowed by the network. In Claude Code cloud, this is the environment
