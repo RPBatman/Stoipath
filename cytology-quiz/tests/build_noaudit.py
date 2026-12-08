@@ -9,9 +9,11 @@ import shutil
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import _outdir  # noqa: E402
 import build_quiz_data as B  # noqa: E402
 
 PER_KIND = 25
+NAMES = {"cases.js", "quiz.html"}  # the files this tool writes besides img/
 
 
 def kind(c):
@@ -22,15 +24,16 @@ def kind(c):
 
 
 def main():
-    out = sys.argv[1]
+    if len(sys.argv) != 2:
+        sys.exit("usage: python3 -I tests/build_noaudit.py OUT_DIR")
+    out = _outdir.claim(sys.argv[1], "build_noaudit", NAMES, B.HERE)
     cases = B.build(audit=False)[0]
     by = {}
     for c in cases:
         by.setdefault(kind(c), []).append(c)
     pick = [c for group in by.values() for c in group[:PER_KIND]]
-    if os.path.isdir(out):
-        shutil.rmtree(out)
-    os.makedirs(os.path.join(out, "img"))
+    _outdir.claim(out, "build_noaudit", NAMES, B.HERE)
+    _outdir.clear(out, "build_noaudit", NAMES)
     pub, n_img = B.finalize(pick, root=out)
     B.write_js(os.path.join(out, "cases.js"), pub, [], pick, n_img)
     shutil.copy2(os.path.join(B.HERE, "quiz.html"), os.path.join(out, "quiz.html"))

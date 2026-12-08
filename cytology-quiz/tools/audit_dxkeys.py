@@ -12,6 +12,7 @@ import collections
 import glob
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -67,6 +68,7 @@ def collect():
             if k["sig"] in keys and k.get("f"):
                 keys[k["sig"]] = {**keys[k["sig"]], "f": k["f"], "p": k.get("p", [])}
     missing = [s for s in R if s not in keys]
+    M.set_vocab(M.vocab_of(keys.values()))
     fail = [s for s, k in keys.items() if M.grade(R[s]["diagnosis"], k) != "full"]
     # a key that gives full credit to a different diagnosis at the same site, when that diagnosis's own key does not return the favour
     by_site = collections.defaultdict(list)
@@ -100,24 +102,61 @@ def collect():
     print(f"dx_keys.json: {len(out)} keys | without a key: {len(missing)} | failing their own diagnosis: {len(fail)} | cat_is_dx: {sum(1 for v in out.values() if v.get('cat_is_dx'))}"
           f" | cleaned display names: {sum(1 for v in out.values() if v.get('d'))}")
     print(f"keys that also accept another diagnosis at the same site: {len(coll)} ({len(items)} not yet reviewed, in {len(names)} work lists)")
+    # the page marks the first diagnosis of an answer: a reference diagnosis must not read as "another diagnosis first"
+    site_rows = collections.defaultdict(list)
+    for s in out:
+        site_rows[R[s]["site"]].append({"f": out[s]["f"], "d": R[s]["diagnosis"], "cat": R[s]["category"], "x": bool(out[s].get("cat_is_dx"))})
+    low = [R[s]["diagnosis"] for s in out if M.grade(R[s]["diagnosis"], out[s], {"d": R[s]["diagnosis"], "cat": R[s]["category"], "x": bool(out[s].get("cat_is_dx")),
+                                                                                 "rows": site_rows[R[s]["site"]]}) != "full"]
+    print(f"reference diagnoses lowered by the first-diagnosis rule: {len(low)}" + "".join(f"\n   {d}" for d in low[:20]))
 
 
 def parity():
-    """Grade a spread of answers with both implementations."""
-    keys = B.read_json(os.path.join(B.AUDIT, "dx_keys.json"), {})
-    R = rows()
-    answers = [r["diagnosis"] for r in R][::7] + ["no malignant cells", "negative for malignancy, reactive mesothelial cells", "non-small cell carcinoma", "adenocarcinoma in situ",
-                                                 "carcinoid", "carcinoma", "HSIL vs LSIL", "r/o lymphoma", "adenocarcinoma, not otherwise specified", "Café au lait", "", "papilary carcinma"]
-    sample = list(keys.items())[::5]
+    """Grade a spread of answers with both implementations, with and without the other diagnoses of the site at hand."""
+    cases, seen = [], set()
+    for c in B.build(audit=True)[0]:
+        if c.get("dx_keys") and c["key_sig"] not in seen:
+            seen.add(c["key_sig"])
+            cases.append(c)
+    M.set_vocab(B.MARK["vocab"])
+    answers = [c["key_dx"] for c in cases][::9] + [
+        "no malignant cells", "negative for malignancy, reactive mesothelial cells", "non-small cell carcinoma", "adenocarcinoma in situ", "carcinoid", "carcinoma", "HSIL vs LSIL", "r/o lymphoma",
+        "adenocarcinoma, not otherwise specified", "Café au lait", "", "papilary carcinma", "LGSIL", "adenoma", "satisfactory", "SCLC", "NSCLC", "typical carcinoid", "B-cell lymphoma", "nephroblastoma",
+        "LSIL/HSIL", "LSIL, HSIL", "HSIL and LSIL", "LSIL (HSIL)", "?HSIL", "HSIL?", "negative for malignancy and dysplasia", "no lymphoma and carcinoma", "not lymphoma but carcinoma",
+        "ør/o lymphoma", "濾胞r/o lymphoma", "ßrule out lymphoma", "tumour of the oesophagus", "haemangioma", "w/o atypia", "hypoplasia", "microfollicular lesion", "T/NK cell lymphoma",
+        "reactive/atypical urothelial cells", "papillary thyroid carcinoma or follicular neoplasm", "c/w metastatic adenocarcinoma; primary unknown", "ASC-US/HSIL", "CK5/6 positive squamous cell carcinoma"]
+    rnd, work = random.Random(5), []
+    for c in cases[::4]:
+        ctx = B.marking_ctx(c)
+        own, oth = c["key_dx"], [r["d"] for r in rnd.sample(ctx["rows"], min(3, len(ctx["rows"])))]
+        extra = [f"{d}, {own}" for d in oth] + ([f"{own}, {oth[0]}", f"{oth[0]} {own}", f"{oth[0]} and {own}", f"{oth[0]} ({own})", f"{oth[0]}/{own}", f"{own} vs {oth[0]}", f"not {oth[0]} but {own}"] if oth else [])
+        work.append({"key": c["dx_keys"], "ctx": {**ctx, "rows": c.get("organ_system") or ""}, "extra": extra})
     html = open(os.path.join(B.HERE, "quiz.html"), encoding="utf-8").read()
     m = re.search(r"/\* dxmatch:start \*/(.*?)/\* dxmatch:end \*/", html, re.S)
     if not m:
         print("quiz.html has no dxmatch block")
         return 1
-    js = m.group(1) + "\nconst inp = JSON.parse(require('fs').readFileSync(0, 'utf8'));\nconsole.log(JSON.stringify(inp.keys.map(k => inp.answers.map(a => gradeTyped(a, k)))));\n"
-    got = json.loads(subprocess.run(["node", "-e", js], input=json.dumps({"keys": [k for _, k in sample], "answers": answers}), capture_output=True, text=True, check=True).stdout)
-    bad = [(answers[j], s, got[i][j], M.grade(answers[j], k)) for i, (s, k) in enumerate(sample) for j in range(len(answers)) if got[i][j] != M.grade(answers[j], k)]
-    print(f"parity: {len(sample)} keys x {len(answers)} answers, {len(bad)} disagreements")
+    js = m.group(1) + """
+const inp = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+setVocab(inp.vocab);
+console.log(JSON.stringify(inp.work.map(w => { const ctx = Object.assign({}, w.ctx, { rows: inp.rows[w.ctx.rows] || [] });
+  return [inp.answers.map(a => gradeTyped(a, w.key)), inp.answers.concat(w.extra).map(a => gradeTyped(a, w.key, ctx))]; })));
+"""
+    got = json.loads(subprocess.run(["node", "-e", js], input=json.dumps({"vocab": B.MARK["vocab"], "rows": B.MARK["rows"], "answers": answers, "work": work}), capture_output=True, text=True, check=True).stdout)
+    bad, n, lowered = [], 0, 0
+    for w, (plain, with_ctx) in zip(work, got):
+        ctx = {**w["ctx"], "rows": B.MARK["rows"].get(w["ctx"]["rows"], [])}
+        for a, g in zip(answers, plain):
+            n += 1
+            if g != M.grade(a, w["key"]):
+                bad.append((a, w["ctx"]["d"], "page " + g, "python " + M.grade(a, w["key"])))
+        for a, g in zip(answers + w["extra"], with_ctx):
+            n += 1
+            py = M.grade(a, w["key"], ctx)
+            lowered += py != M.grade(a, w["key"])
+            if g != py:
+                bad.append((a, w["ctx"]["d"], "page " + g, "python " + py, "with the site's other diagnoses"))
+    print(f"parity: {len(work)} keys, {n} gradings ({lowered} lowered by the first-diagnosis rule), {len(bad)} disagreements")
     for b in bad[:20]:
         print("  ", b)
     return 1 if bad else 0

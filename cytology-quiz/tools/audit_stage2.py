@@ -30,7 +30,7 @@ def trunc(s, n):
 
 
 def main():
-    cases, _, _, _ = B.build(audit=False)
+    cases = B.scraped()
     by_id = {c["id"]: c for c in cases}
     ver = {}
     for f in glob.glob(os.path.join(RES, "*.verify.json")):

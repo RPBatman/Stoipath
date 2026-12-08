@@ -17,7 +17,7 @@ PER = 10
 
 
 def main():
-    base, _, _, _ = B.build(audit=False)
+    base = B.scraped()
     was = {c["id"]: {k: c.get(k) for k in ("reporting_system", "answer_category", "answer_diagnosis", "choices")} for c in base}
     cases, _, _, _ = B.build(audit=True)
     by_id = {c["id"]: c for c in cases}

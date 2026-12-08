@@ -15,6 +15,7 @@ The prompts in them are the instructions the reviewers worked from.
 | `cyto-dx-keys.js` | answer keys for typed diagnoses | fast |
 | `cyto-dx-key-collisions.js` | keys that also accept another diagnosis at the same site | strongest |
 | `cyto-quiz-code-review.js` | review of the quiz page and build tools, each finding re-checked by a second agent | session default |
+| `cyto-quiz-tool-fixes.js` | fixes to the build and packaging tools for the review's findings, each fix re-checked by a second agent | fast and strongest (fixes), strongest (checks) |
 
 Work lists come from `tools/audit_prepass.py`, `audit_shards.py`, `audit_stage2.py`, `audit_panels.py`, `audit_factcheck.py`
 and `audit_dxkeys.py`; agents validate their own result files with `tools/audit_check_result.py`; `tools/audit_apply.py`

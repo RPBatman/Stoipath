@@ -124,7 +124,7 @@ const pts = page => txt(page, '#ptsChip .pts');
   ok(await vis(page, '#refBox') && await vis(page, '#stepFollow') && !(await vis(page, '#revealBox')), 'reference shown, follow-ups asked, discussion still hidden');
   ok((await page.locator('#followQs .srcq').count()) === nq - 1, 'all follow-up questions listed');
   ok((await page.locator('#thumbs .th.post').count()) === 0, 'teaching images still hidden during follow-ups');
-  ok((await pts(page)) === `1 / ${3 + nq - 1}`, 'points after the diagnosis stage: ' + await pts(page));
+  ok((await pts(page)) === '1 / 3', 'points after the diagnosis stage (follow-ups count once they are committed): ' + await pts(page));
   for (let i = 1; i < nq; i++) await page.locator(`#followQs .choices[data-q="${i}"] button`).nth(i === 1 ? wrongK(x.h.choices[i]) : rightK(x.h.choices[i])).click();
   await page.keyboard.press('Enter');
   ok(await vis(page, '#revealBox'), 'reveal after the follow-ups');
@@ -205,7 +205,7 @@ const pts = page => txt(page, '#ptsChip .pts');
   ok(await vis(page, '#chResultCard'), 'result line card');
   await page.fill('#chName', 'Test | Person');
   const line = await page.inputValue('#chResultArea');
-  ok(/^Cytology weekly challenge \d{4}-W\d\d \| Test Person \| \d+\/\d+ points \| 1\/20 cases \| \d+ named unaided \| \d+:\d\d \| #[0-9A-F]{6}$/.test(line), 'result line format: ' + line);
+  ok(/^Cytology weekly challenge \d{4}-W\d\d \| Test Person \| \d+\/\d+ points \| 1\/20 cases \| \d+ named unaided \| \d+:\d\d \| set [0-9A-F]{4} \| #[0-9A-F]{6}$/.test(line), 'result line format: ' + line);
   await page.click('#btnHome');
   await page.locator('#chCard details summary').click();
   await page.fill('#lbIn', line + '\n' + line.replace('Test Person', 'Cheat').replace(/(\d+)\/(\d+) points/, (m, a, b) => `${b}/${b} points`) + '\nnot a line');
@@ -213,6 +213,17 @@ const pts = page => txt(page, '#ptsChip .pts');
   const lb = await txt(page, '#lbOut');
   ok(lb.includes('Test Person') && lb.includes('ok') && lb.includes('line was altered'), 'leaderboard ranks lines and flags an altered one');
   ok((await txt(page, '#lbMsg')).includes('1 line not recognised'), 'unrecognised line counted');
+  // a line about another set of cases (an older or newer copy of the collection) is flagged, not ranked as equal
+  const fnv = t => { let h = 2166136261; for (const x of Buffer.from('cq1:' + t, 'utf8')) h = Math.imul(h ^ x, 16777619) >>> 0; return h.toString(16).toUpperCase().padStart(8, '0').slice(0, 6); };
+  const body0 = line.slice(0, line.lastIndexOf(' | #'));
+  ok(fnv(body0) === line.slice(-6), 'check code is the documented hash of the line');
+  const other = body0.replace('Test Person', 'Old Copy').replace(/set [0-9A-F]{4}/, m => 'set ' + (m.slice(4) === '0000' ? '0001' : '0000'));
+  await page.fill('#lbIn', line + '\n' + other + ' | #' + fnv(other)); await page.click('#btnBoard');
+  const lb2 = await page.locator('#lbOut tr').allInnerTexts();
+  ok(lb2.some(r => r.includes('Old Copy') && r.includes('other case set')) && lb2.some(r => r.includes('Test Person') && /\bok$/.test(r.trim())), 'a line from another case set is flagged: ' + lb2.join(' / '));
+  // the week's set is kept once opened
+  const pinned = (await page.evaluate(() => JSON.parse(localStorage.getItem('cytoquiz.challenge.v2'))))[wk].ids;
+  ok(Array.isArray(pinned) && pinned.length === 20 && pinned.includes(cid), 'the opened set is stored for the week');
   // erasing the history keeps the challenge
   await page.click('#btnStats'); await page.click('#btnReset'); await page.click('#btnReset');
   const st3 = await page.evaluate(() => [JSON.parse(localStorage.getItem('cytoquiz.attempts.v1')).length, Object.keys(JSON.parse(localStorage.getItem('cytoquiz.challenge.v2'))[Object.keys(JSON.parse(localStorage.getItem('cytoquiz.challenge.v2')))[0]].done).length]);

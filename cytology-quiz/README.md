@@ -23,9 +23,11 @@ each site, its terms, and what was left out.
    - **Step 1, name the diagnosis** in free text. It is marked at once against the case's answer key: a match, close, or no match.
      The reference answer is not shown yet.
    - **Step 2, the options**, where the case has them: the category in its reporting system (keys `1`–`9`) and the
-     source's own diagnosis question. A part that your typed diagnosis already settled is left out.
+     source's own diagnosis question. A part that your typed diagnosis already settled is left out, and a source
+     question that only repeats the category question is not asked.
    - The **reference answer** appears.
-   - **Step 3, the source's further questions** (immunostains, management, differential), where it has them.
+   - **Step 3, the source's further questions** (immunostains, management, differential), where it has them. Where
+     their wording could give the category away, they come here and not beside the category question.
 
    `Enter` commits each step.
 4. **Reveal:** captions, teaching pictures (histology, immunostains, radiology, labelled figures), the discussion, any
@@ -38,9 +40,10 @@ each site, its terms, and what was left out.
    - the cases where you dropped points, each with "try again";
    - CSV export or copy.
 
-   Attempts are kept in the browser's local storage on that device.
+   Attempts are kept in the browser's local storage on that device. Several tabs of the quiz share one history. If the
+   browser keeps nothing (private mode, storage full, some embedded views), a banner says so on every page.
 6. **Link-only cases** (bottom of Setup): cases from sources that forbid copying, listed with links to the original site.
-   Each diagnosis stays hidden until you click "show".
+   Each diagnosis stays hidden until you click "show", and so does a title that would give it away.
 
 ### Points
 
@@ -56,13 +59,49 @@ Where the reference diagnosis is the category itself (HSIL, NILM, a Milan or Par
 and the category is not asked again. If the automatic marking refuses an answer you think is equivalent, practice mode
 lets you mark it yourself; such answers are recorded as self-marked.
 
+"Skip the rest" after a typed answer keeps the points of that answer. Further questions count towards the maximum only
+once they have been put to you and committed.
+
+How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same code):
+
+- **One diagnosis.** Of several joined by "vs", "or", ";", "?" or "/", the first counts. The same holds for
+  "LSIL, HSIL", "LSIL and HSIL" or "LSIL (HSIL)": the page knows the other diagnoses of the same site and marks the one
+  named first. After the reference appears it says so when this happened.
+- **A risk tier in front is not a second diagnosis**: "Malignant: adenocarcinoma" or "benign phyllodes tumour" is marked on
+  the diagnosis. Where the tier is what the case asks for (a "Benign" or "HSIL" record), another tier in front counts.
+- **Denials are read**: "no malignant cells", "negative for malignancy and dysplasia", "r/o lymphoma" do not assert what
+  they deny.
+- **Spelling**: case, accents, plurals and British or American spelling do not matter. One slip is forgiven in words of
+  7 letters or more (two from 14), but never when what was typed is itself a term of the collection: "adenoma" is not
+  read as "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as "unsatisfactory", "typical" not as "atypical".
+
+On the 3,066 keyed cases: every reference diagnosis earns full credit under these rules; of 400 sampled answers that put
+another diagnosis of the same site in front of the right one, 392 lose full credit whatever the separator; and 19 of
+4,656 reference texts (all of them a source's own wording that opens with another finding) are marked down.
+
 ### Weekly challenge and leaderboard
 
 Each ISO week the page picks the same 20 cases for everyone who opens the same build (fewer in a small collection).
 One attempt per case, the clock of a case starts when it first opens, nothing is self-marked, and the source of a
-case is not shown until it has been answered. The week's cases stay out of practice sets until you have done them.
-At the end the page gives a result line with a check code. Whoever keeps the leaderboard pastes the lines people send
-into the box under "Leaderboard" on the setup page, and the page ranks them by points, then time.
+case is not shown until it has been answered. The week's cases stay out of practice sets and cannot be opened from the
+results page until you have done them. A case answered in one tab is not offered again in another. Once you have begun,
+your set stays the same for the week even if the collection is rebuilt, and the result of an earlier week can still be
+shown from the challenge card.
+
+At the end the page gives a result line:
+
+```
+Cytology weekly challenge 2026-W50 | Name | 52/64 points | 20/20 cases | 11 named unaided | 16:40 | set 3FA2 | #9C01D7
+```
+
+`set` identifies the 20 cases, `#` is a check code over the line, and `| not saved` appears before the code when the
+browser could not keep the result (so a repeat attempt cannot be ruled out). Whoever keeps the leaderboard pastes the
+lines people send into the box under "Leaderboard" on the setup page. The page ranks them by points, then time, and
+
+- ranks only lines whose check code is intact and whose case set is this build's set for that week; the others are
+  listed below with the reason ("line was altered", "other case set");
+- keeps one line per name (the better one) and says how many lines that name sent; "anonymous" lines are never merged;
+- gives equal results the same rank, and reads several results pasted on one line.
 
 This is a deterrent, not an examination system. The page marks answers on the reader's own device, the answers in
 `cases.js` are scrambled and not encrypted, and pictures can always be captured with a screenshot. What the page does
@@ -99,6 +138,11 @@ python3 -I tools/package_bundle.py --zip         # standalone folder + zip with 
 python3 -I tools/package_bundle.py out --sources wisc_paris,wisc_milan   # a subset
 ```
 
+`package_bundle.py`, `make_demo.py` and `tests/build_noaudit.py` write only into a folder that is absent, empty, or an
+earlier output of the same tool (it carries a `.quiz_output` marker). Any other folder, the project folder and its
+`data/`, `img/`, `tools/`, `audit/` and `tests/` are refused before anything is changed. The zip holds exactly the files
+of that run.
+
 The record format is defined in [SCHEMA.md](SCHEMA.md).
 
 `build_quiz_data.py` does the following:
@@ -106,6 +150,10 @@ The record format is defined in [SCHEMA.md](SCHEMA.md).
 - turns the sources' multiple-choice formats into one format;
 - applies the audit: which pictures may be shown before the answer, cytology panels cut from mixed figures, corrected
   fields, withheld history sentences, excluded records, answer keys for typed diagnoses;
+- decides which source question is the diagnosis question, leaves out a source question that only repeats the category
+  question, removes the source's own option letters, and keeps a repeated question once;
+- writes the marking tables for typed answers (the vocabulary of all answer keys and, per site, the other diagnoses),
+  scrambled like the answers;
 - gives every picture a meaningless name under `img/` and scrambles the answer half of each case;
 - moves cases with no copyable picture into the link-only list.
 
@@ -118,11 +166,14 @@ build still runs and those records keep their scraped text.
 ```
 (python3 -m http.server 8765 --bind 127.0.0.1 &)                 # in cytology-quiz/
 node tests/flow.js                                               # each kind of case, the weekly challenge, the leaderboard
+node tests/integrity.js                                          # two tabs, skip, storage refused, leaderboard input, a rebuilt collection
 node tests/soak.js 300 7                                         # random walk over 300 cases with invariants checked
 (cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build
 python3 -I tools/audit_dxkeys.py --parity                        # the page marks typed answers exactly as tools/dxmatch.py
+python3 -I tools/dxmatch.py                                      # the marking rules on their own examples
 python3 -I tools/build_quiz_data.py --selftest
 python3 -I tests/build_noaudit.py /tmp/noaudit && node tests/noaudit.js /tmp/noaudit   # the page on a build without the audit
+python3 -I tests/tools_safety.py                                       # make_demo / package_bundle / build_noaudit never delete or overwrite what they did not make
 ```
 
 The tests need Node with Playwright and a built `cases.js`.

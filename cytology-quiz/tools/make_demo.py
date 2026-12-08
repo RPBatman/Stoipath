@@ -17,6 +17,7 @@ from collections import defaultdict
 from PIL import Image, ImageFile, PngImagePlugin
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _outdir  # noqa: E402
 import build_quiz_data as B  # noqa: E402
 
 PngImagePlugin.MAX_TEXT_CHUNK = 64 * 1024 * 1024  # some Commons PNGs carry large metadata chunks
@@ -26,10 +27,11 @@ MAX_PX = 1600
 PER_THYROID_CAT = 5
 N_CYTOJOURNAL = 34
 MAX_PRE, MAX_POST = 4, 4
+NAMES = {"cases.js", "index.html"}  # the files this tool writes besides img/
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(B.HERE, "demo")
+    out = _outdir.claim(sys.argv[1] if len(sys.argv) > 1 else os.path.join(B.HERE, "demo"), "make_demo", NAMES, B.HERE)
     cases, _, _, _ = B.build(audit=True)
     rnd = random.Random(7)
     by_cat = defaultdict(list)
@@ -48,9 +50,8 @@ def main():
     for c in pick:
         c["pre"], c["post"] = c["pre"][:MAX_PRE], c["post"][:MAX_POST]
 
-    if os.path.isdir(out):
-        shutil.rmtree(out)
-    os.makedirs(os.path.join(out, "img"))
+    _outdir.claim(out, "make_demo", NAMES, B.HERE)
+    _outdir.clear(out, "make_demo", NAMES)
     size = [0]
 
     def put(file, made):

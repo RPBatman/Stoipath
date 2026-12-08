@@ -26,12 +26,16 @@ import shutil
 import sys
 from collections import Counter
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dxmatch as M  # noqa: E402
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, "data")
 AUDIT = os.path.join(HERE, "audit")
 SOURCES = sorted(d for d in os.listdir(DATA) if os.path.exists(os.path.join(DATA, d, "cases.jsonl"))) if os.path.isdir(DATA) else []
 NULLISH = {"", "none", "null", "n/a", "unknown"}
 WARN = []
+MARK = {"vocab": [], "rows": {}}     # what the marking of a typed diagnosis needs besides a record's own key; filled by build()
 
 # Option lists per reporting system, in reporting order. A record's category must be one of these to get a category question.
 ORDER = {
@@ -183,30 +187,74 @@ def _plain(x):
     return re.sub(r"[^a-z0-9]+", " ", re.sub(r"^\s*(?:[A-Ha-h]|\d+)[).:]\s+", "", str(x)).lower()).strip()
 
 
-def match_options(options, groups, system=None):
-    """Indices of the options that a record's answer fields point at. `groups` are tried in order; the first that hits wins."""
+OPT_MARK = re.compile(r"^\s*(\(?)([A-Za-z]|\d{1,2})([).:])\s+")
+
+
+def strip_markers(opts):
+    """Options without the source's own letters ("A) ...", "B. ...", "(c) ...", "1) ..."), which the page adds itself.
+    Only when every option carries one, in one style, running A, B, C ... (or a, b, c ... or 1, 2, 3 ...) from the first,
+    so that "A. fumigatus" or "B cell lymphoma" in a list without markers stays whole. Returns (options, stripped)."""
+    ms = [OPT_MARK.match(o) if isinstance(o, str) else None for o in opts]
+    if len(opts) < 2 or not all(ms) or len({(m.group(1), m.group(3)) for m in ms}) != 1 or (ms[0].group(1) and ms[0].group(3) != ")"):
+        return opts, False
+    n, got = len(opts), [m.group(2) for m in ms]
+    if got not in (list(LET[:n]), list(LET[:n].lower()), [str(i) for i in range(1, n + 1)]) or any(not o[m.end():].strip() for o, m in zip(opts, ms)):
+        return opts, False
+    return [o[m.end():].strip() for o, m in zip(opts, ms)], True
+
+
+def strip_answer_text(text):
+    """An answer text such as "C) Small cell carcinoma" (or several joined by ' / '), for a question whose markers were stripped."""
+    return " / ".join(OPT_MARK.sub("", t, count=1) for t in str(text).split(" / ")) if text else text
+
+
+# words that change what an answer means: a containment that leaves one of them over does not count when another option carries it
+# ("high grade urothelial carcinoma" inside "suspicious for high grade urothelial carcinoma" when "Suspicious for HGUC" is an option)
+QUALIFIER = {"suspicious", "suspect", "suspected", "suspicion", "negative", "positive", "atypical", "atypia", "favor", "favour", "favoring", "favouring",
+             "cannot", "exclude", "excluded", "no", "not", "non", "without", "possible", "possibly", "probable", "probably", "indeterminate",
+             "undetermined", "uncertain", "low", "high", "rule", "versus", "vs"}
+
+
+def match_options_how(options, groups, system=None):
+    """(indices, group number, kind) of the options that a record's answer fields point at, or ([], None, None).
+
+    Kinds, strictest first: 1 exact text, 2 abbreviation in brackets or the text without its bracket, 3 same canonical category,
+    4 unique containment. A stricter kind on any group wins over a looser kind on an earlier group; within a kind the earlier group wins."""
     P = [_plain(o) for o in options]
-    for g in groups:                                   # exact text
+    words = [set(p.split()) for p in P]
+    for n, g in enumerate(groups):                     # 1: exact text
         idx = sorted({i for c in g for i, p in enumerate(P) if _plain(c) and p == _plain(c)})
         if idx:
-            return idx
-    for g in groups:                                   # abbreviation in brackets, same canonical category, or unique containment
+            return idx, n, 1
+    for n, g in enumerate(groups):                     # 2: abbreviation in brackets, or the text without its bracket
+        for c in g:
+            pc = _plain(c)
+            idx = [i for i, o in enumerate(options) if pc and (pc in {_plain(m) for m in re.findall(r"\(([^)]+)\)", o)} or _plain(re.sub(r"\([^)]*\)", "", o)) == pc)]
+            if len(idx) == 1:
+                return idx, n, 2
+    if system in CANON:
+        for n, g in enumerate(groups):                 # 3: same canonical category
+            for c in g:
+                cc = canon_category(system, c)
+                idx = [i for i, o in enumerate(options) if _plain(c) and cc in ORDER[system] and canon_category(system, o) == cc]
+                if len(idx) == 1:
+                    return idx, n, 3
+    for n, g in enumerate(groups):                     # 4: one option contained in the answer or the answer in one option, with no qualifier left over
         for c in g:
             pc = _plain(c)
             if not pc:
                 continue
-            idx = [i for i, o in enumerate(options) if pc in {_plain(m) for m in re.findall(r"\(([^)]+)\)", o)} or _plain(re.sub(r"\([^)]*\)", "", o)) == pc]
+            wc = set(pc.split())
+            idx = [i for i, p in enumerate(P) if p and (re.search(r"\b" + re.escape(pc) + r"\b", p) or re.search(r"\b" + re.escape(p) + r"\b", pc))
+                   and not any(words[j] & (wc ^ words[i]) & QUALIFIER for j in range(len(P)) if j != i)]
             if len(idx) == 1:
-                return idx
-            if system in CANON:
-                cc = canon_category(system, c)
-                idx = [i for i, o in enumerate(options) if cc in ORDER[system] and canon_category(system, o) == cc]
-                if len(idx) == 1:
-                    return idx
-            idx = [i for i, p in enumerate(P) if p and (re.search(r"\b" + re.escape(pc) + r"\b", p) or re.search(r"\b" + re.escape(p) + r"\b", pc))]
-            if len(idx) == 1:
-                return idx
-    return []
+                return idx, n, 4
+    return [], None, None
+
+
+def match_options(options, groups, system=None):
+    """Indices of the options that a record's answer fields point at (see match_options_how)."""
+    return match_options_how(options, groups, system)[0]
 
 
 def _dedupe_options(opts):
@@ -228,7 +276,7 @@ def norm_choices(r):
         return None
     split = lambda v: [a.strip() for a in (v if isinstance(v, list) else str(v).split(" / ")) if str(a).strip()] if v else []
     if all(isinstance(x, str) for x in ch):
-        ch = _dedupe_options(list(ch))
+        ch = strip_markers(_dedupe_options(list(ch)))[0]
         groups = [g for g in (split(r.get("correct_choice")), [r["answer_diagnosis"]] if r.get("answer_diagnosis") else [], split(r.get("answer_category"))) if g]
         idx = match_options(ch, groups, r.get("reporting_system"))
         if not idx:
@@ -239,7 +287,9 @@ def norm_choices(r):
     for n, q in enumerate(ch):
         if not isinstance(q, dict) or not q.get("options") or q.get("answer") in (None, "", []):
             continue
-        opts = _dedupe_options(list(q["options"]))
+        opts, cut = strip_markers(_dedupe_options(list(q["options"])))
+        if cut and q.get("answer_text"):
+            q = {**q, "answer_text": strip_answer_text(q["answer_text"])}
         a = q["answer"]
         letters = []
         for x in (a if isinstance(a, list) else str(a).replace(",", "/").split("/")):
@@ -256,6 +306,97 @@ def norm_choices(r):
             continue
         out.append({**q, "options": opts, "answer": letters})
     return out or None
+
+
+# ---------- link-only rows ----------
+TITLE_STOP = set("a an the of and or in with for to on by from at as is are was this that case cases quiz nos type not otherwise specified "
+                 "consistent suggestive favor favour see discussion".split())
+TITLE_GENERIC = set("cell cells cytology cytologic cytological cytopathology smear smears fna fine needle aspiration aspirate aspirates biopsy "
+                    "specimen specimens sample stain stained pap test liquid based thinprep surepath diff quik papanicolaou giemsa h e he mag high "
+                    "very low intermed intermediate extremely power view image figure file jpg alt r1 r2 r3 original annotated arr microscopy "
+                    "cytoweb cytoquiz picture atlas page vol month unknown slide fluid wash washing brush brushing touch prep rose gms methylene "
+                    "blue wet mount rbc oral "
+                    "thyroid lung lungs pulmonary breast lymph node nodes salivary parotid submandibular gland glands urine urinary bladder pleural "
+                    "peritoneal ascitic ascites effusion effusions serous mesothelial cervical cervix cervicovaginal vaginal gynecologic gynaecologic "
+                    "pancreas pancreatic biliary bile duct liver hepatic kidney renal adrenal skin subcutaneous bone soft tissue head neck mediastinum "
+                    "mediastinal cns csf cerebrospinal eye orbit anal spleen splenic ovary ovarian uterus uterine bronchial bal sputum".split())
+
+
+def _title_words(text):
+    """Lower-case words of a title or diagnosis without "File:", a file extension, bracketed numbers or punctuation, lightly stemmed."""
+    t = re.sub(r"^\s*file:\s*", "", str(text or ""), flags=re.I)
+    t = re.sub(r"\.(jpe?g|png|gif|tiff?|svg|webp)\s*$", "", t, flags=re.I)
+    t = re.sub(r"[(\[]\s*\d+\s*[)\]]", " ", t)
+    words = re.findall(r"[a-z0-9]+", t.lower())
+    return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "is", "us")) else w for w in words]
+
+
+def _has_run(hay, needle):
+    """Whether the word list `needle` occurs in `hay` as consecutive words."""
+    n = len(needle)
+    return n > 0 and any(hay[i:i + n] == needle for i in range(len(hay) - n + 1))
+
+
+def title_reveals(title, dx, category=None, system=None):
+    """Whether a link-only row's title gives its answer away: it contains the diagnosis or the category (or the category's abbreviation),
+    the diagnosis holds every distinctive word of the title (a title that names only the organ, specimen or case number has none), or the title holds
+    two thirds or more of the diagnosis's distinctive words."""
+    tw = _title_words(title)
+    if not tw:
+        return False
+    if _has_run(tw, ["bethesda", "category"]) or re.search(r"\bcategory\s+(?:[ivx]+[ab]?)\b", str(title), flags=re.I):
+        return True                                                  # names a reporting category ("Bethesda category V")
+    dw = _title_words(dx)
+    if dw and _has_run(tw, dw):
+        return True
+    names = []
+    if category:
+        cc = canon_category(system, category) if system in CANON else category
+        for lab in {category, cc or ""}:
+            m = re.match(r"^\s*(?:category\s+)?([ivx]+[ab]?)\.?\s+(.*)$", lab, flags=re.I)
+            if m:                                                    # "VI. Malignant": "category vi", or the words after the numeral
+                names += [["category", m.group(1).lower()], _title_words(m.group(2))]
+            else:
+                names.append(_title_words(lab))
+            names += [_title_words(a) for a in re.findall(r"\(([^)]+)\)", lab)]
+            names.append(_title_words(re.sub(r"\([^)]*\)", "", lab)))
+    if any(n and _has_run(tw, n) for n in names):
+        return True
+    distinct = lambda ws: [w for w in dict.fromkeys(ws) if w not in TITLE_STOP and w not in TITLE_GENERIC and not w.isdigit()]
+    within = lambda w, ws: any(_near(w, x) for x in ws)
+    if distinct(tw) and all(within(w, dw) for w in distinct(tw)):  # every distinctive word of the title is a word of the diagnosis
+        return True
+    for d in (dw, _title_words(re.sub(r"\([^)]*\)", " ", str(dx or "")))):   # also the diagnosis without its bracketed synonym
+        dd = distinct(d)
+        if dd and sum(within(w, tw) for w in dd) >= 2 / 3 * len(dd):
+            return True
+    return False
+
+
+def _near(a, b):
+    """Same word, or for words of six letters or more one letter apart (a source's typo: "Pneumoycystis")."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 6 or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    s, t = (a, b) if len(a) < len(b) else (b, a)
+    return any(t[:i] + t[i + 1:] == s for i in range(len(t)))
+
+
+TITLE_HINTS = {"bac-2026-03"}      # titles that point at the answer in other words (a joint aspirate "following total hip replacement": metallosis)
+
+
+def link_row(r):
+    """A link-only row. A title that gives the answer away is not shown with the row; it goes to "title_after", shown with the answer."""
+    row = {k: r.get(k) for k in ("id", "source", "source_url", "source_document", "case_date", "organ_system", "reporting_system", "answer_category",
+                                 "answer_diagnosis", "credit", "license")}
+    title, answered = str(r.get("title") or ""), bool(r.get("answer_diagnosis") or r.get("answer_category"))
+    described = answered and (title.lower().startswith("file:") or r.get("id") in TITLE_HINTS)     # a file name describes the picture; words cannot always tell
+    if described or title_reveals(r.get("title"), r.get("answer_diagnosis"), r.get("answer_category"), r.get("reporting_system")):
+        return {**row, "title_after": r.get("title")}
+    return {"link_title": r.get("title"), **row}
 
 
 def load(source):
@@ -292,6 +433,7 @@ def base_records():
                                  "answer": LET[opts.index(r["answer_diagnosis"])], "answer_text": r["answer_diagnosis"]}]
             r["source"] = r.get("source") or src
             r["reporting_system"] = SYSTEM_ALIAS.get(r.get("reporting_system"), r.get("reporting_system"))
+            r["flat_q"] = bool(r.get("choices")) and all(isinstance(x, str) for x in r["choices"])   # one question built from a list of option strings
             r["choices"] = norm_choices(r)
             imgs = []
             for im in r.get("images") or []:
@@ -301,8 +443,7 @@ def base_records():
             if not imgs:
                 dropped[src] += 1
                 if r.get("source_url"):
-                    links.append({"link_title": r.get("title"), **{k: r.get(k) for k in ("id", "source", "source_url", "source_document", "case_date", "organ_system",
-                                                                                         "reporting_system", "answer_category", "answer_diagnosis", "credit", "license")}})
+                    links.append(link_row(r))
                 continue
             r["images"] = imgs
             r["organ_system"] = ORGAN_ALIAS.get(r.get("organ_system"), r.get("organ_system"))
@@ -378,13 +519,21 @@ def cut_sentences(text, quotes):
     return (out + " […]") if hit and out else (out or None)
 
 
+def _q_sig(q):
+    return _plain(q.get("question") or ""), tuple(_plain(x) for x in q["options"])
+
+
 def fix_choices(c, o, t):
-    """Apply the audit's repairs to the source's questions. Positions count the scraped questions, then the restored ones, before any are dropped."""
+    """Apply the audit's repairs to the source's questions. Positions count the scraped questions, then the restored ones, before any are dropped.
+
+    The diagnosis question is the overlay's dx_q. A record the audit reviewed (its entry carries the review's note) and gave no dx_q was ruled
+    to have none. An unreviewed record whose one question was built from a flat list of options keyed by its answer fields has that question
+    as its diagnosis question (a mere repeat of the category question is removed later, by category_repeats())."""
     qs = list(c.get("choices") or [])
     n_scraped = len(qs)
     for q in t.get("add_choices", []):
         ok = len(q.get("options") or []) >= 2 and q.get("answer") and all(a in LET[:len(q["options"])] for a in q["answer"])
-        qs.append({"question": q.get("question") or "", "options": q["options"], "answer": q["answer"]} if ok else None)
+        qs.append({"question": q.get("question") or "", "options": strip_markers(q["options"])[0], "answer": q["answer"]} if ok else None)
         if not ok:
             WARN.append(f"{c['id']}: a restored question has no usable key; left out")
     texts = {x["q"]: x for x in t.get("choices", [])}
@@ -396,16 +545,85 @@ def fix_choices(c, o, t):
             qs[i] = None                       # repaired wording lives in data/_audit/text.json; without it the question is left out
             continue
         q = {**qs[i], **{k: texts.get(i, {}).get(k) for k in ("question", "options") if texts.get(i, {}).get(k)}}
+        if texts.get(i, {}).get("options"):
+            q["options"], cut = strip_markers(q["options"])
+            if cut and q.get("answer_text"):
+                q["answer_text"] = strip_answer_text(q["answer_text"])
         if "answer" in fx:
             q["answer"] = fx["answer"]
         if not all(a in LET[:len(q["options"])] for a in q["answer"]):
             WARN.append(f"{c['id']}: question {i + 1} key {q['answer']} does not fit its {len(q['options'])} options; left out")
             q = None
         qs[i] = q
-    dx_q = o.get("dx_q", -1)
+    c["dx_q_ruled"] = "dx_q" in o or bool(o.get("note"))
+    if "dx_q" in o:
+        dx_q = o["dx_q"]
+    elif o.get("note"):
+        dx_q = -1                              # reviewed: the audit found no diagnosis question
+    else:
+        dx_q = 0 if c.get("flat_q") and n_scraped == 1 else -1
     dxq = qs[dx_q] if 0 <= dx_q < len(qs) else None
-    c["choices"] = [q for q in qs if q is not None] or None
-    c["dx_q"] = next(i for i, q in enumerate(c["choices"]) if q is dxq) if dxq is not None else -1
+    keep, first = [], {}                       # the same question twice (a restored copy of a scraped one, or a source that repeats it) is kept once
+    for q in qs:
+        if q is None:
+            continue
+        sig = _q_sig(q)
+        if sig in first:
+            if sorted(first[sig]["answer"]) != sorted(q["answer"]):
+                WARN.append(f"{c['id']}: the same question appears twice with keys {first[sig]['answer']} and {q['answer']}; the first is kept")
+            if q is dxq:
+                dxq = first[sig]
+            continue
+        first[sig] = q
+        keep.append(q)
+    c["choices"] = keep or None
+    c["dx_q"] = next(i for i, q in enumerate(keep) if q is dxq) if dxq is not None else -1
+
+
+# words with which reporting systems name their categories; an option with any other word names a diagnosis, not a category
+CAT_WORDS = set(re.findall(r"[a-z0-9]+", " ".join(x for v in ORDER.values() for x in v).lower())) | set(
+    "a an the of or for by in with and cells cell lesion intraepithelial undetermined undertermined uncertain significance potential "
+    "squamous glandular endocervical endometrial urothelial salivary gland grade low high carcinoma neoplasm neoplastic negative positive "
+    "malignancy malignancies malignant primary metastatic other cannot exclude situ shed woman aged 45 older ascus asc us h aec aemc adc scc "
+    "lgun nhguc shguc hguc auc sump aus nd nfm sfm mal nilm lsil hsil ais agc agus i ii iii iv iva ivb v vi".split())
+
+
+CAT_WORDING = {"Bethesda (anal)": "Bethesda (cervical)"}    # a system whose options are worded as in another (anal cytology uses the cervical terms)
+
+
+def category_option(system, opt):
+    """The category of `system` that an option names in the system's own kind of wording, else None ("Sarcoma" maps to a category but is a diagnosis)."""
+    cc = canon_category(system, opt)
+    return cc if cc in ORDER[system] and set(_plain(opt).split()) <= CAT_WORDS else None
+
+
+def category_repeats(c):
+    """Leave out a source question that only repeats the page's category question: (nearly) every option names a category of the record's
+    reporting system, at least three different ones, and the keyed options name the record's category (or one it also accepts). A question of
+    that kind in a record that gets no category question is the diagnosis-stage question instead, unless the audit ruled on it.
+    Returns the questions left out."""
+    system, cat = c.get("reporting_system"), c.get("answer_category")
+    rules = system if system in CANON else CAT_WORDING.get(system)
+    qs, gone = c.get("choices") or [], []
+    if not qs or not rules:
+        return gone
+    dxq = qs[c["dx_q"]] if c["dx_q"] >= 0 else None
+    keep = []
+    for q in qs:
+        canon = [category_option(rules, x) for x in q["options"]]
+        is_cat = sum(x is not None for x in canon) >= max(3, 0.8 * len(canon)) and len(set(canon) - {None}) >= 3
+        keyed = {canon[LET.index(a)] for a in q["answer"]} if is_cat else set()
+        if is_cat and cat and cat in keyed and keyed <= {cat, *(c.get("accept") or [])}:
+            gone.append(q)
+            continue
+        if is_cat and not cat and dxq is None and not c.get("dx_q_ruled"):
+            dxq = q
+        keep.append(q)
+    c["choices"] = keep or None
+    c["dx_q"] = next((i for i, q in enumerate(keep) if q is dxq), -1)
+    if any(q.get("question") == c.get("question") for q in gone):
+        c["question"] = None                  # the text of the question left out ("Select your interpretation:") is not shown after the answer either
+    return gone
 
 
 def apply_overlay(cases):
@@ -458,6 +676,7 @@ def apply_overlay(cases):
             c["history_pre"] = c.get("clinical_history")
         c["question_pre"] = None if (o.get("hide_question") or c.get("choices")) else c.get("question")
         tidy_category(c)
+        category_repeats(c)
         c["key_sig"], c["key_dx"] = key_sig(c), c.get("answer_diagnosis")      # the key belongs to the diagnosis as it stood before any display clean-up
         k = keys.get(c["key_sig"])
         if k and (k.get("f") or k.get("p")):
@@ -467,6 +686,23 @@ def apply_overlay(cases):
             c["answer_diagnosis"] = k["d"]
         out.append(c)
     return out, held
+
+
+def marking_tables(cases):
+    """The vocabulary of all answer keys, and for each organ site one row per distinct diagnosis. With them the page can tell a misspelt word from
+    another term of the collection, and an answer that names a different diagnosis first (tools/dxmatch.py: slip(), rivals())."""
+    rows, seen = {}, set()
+    for c in cases:
+        if c.get("dx_keys") and c["dx_keys"]["f"] and c["key_sig"] not in seen:
+            seen.add(c["key_sig"])
+            row = {"f": c["dx_keys"]["f"], "d": c["key_dx"], "cat": c.get("answer_category"), "x": c["cat_is_dx"]}
+            rows.setdefault(c.get("organ_system") or "", []).append({k: v for k, v in row.items() if v})
+    return {"vocab": M.vocab_of([c["dx_keys"] for c in cases if c.get("dx_keys")]), "rows": rows}
+
+
+def marking_ctx(c):
+    """The ctx argument of dxmatch.grade() for a record of an audited build."""
+    return {"d": c.get("key_dx"), "cat": c.get("answer_category"), "accept": c.get("accept") or [], "x": c.get("cat_is_dx"), "rows": MARK["rows"].get(c.get("organ_system") or "", [])}
 
 
 def tidy_category(c):
@@ -480,6 +716,9 @@ def tidy_category(c):
 
 
 # ---------- output ----------
+MARK_ID = "quiz-mark"      # seals the marking tables as a case id seals a case
+
+
 def keystream(cid, n):
     h = 2166136261
     for ch in cid.encode("utf-8"):
@@ -550,6 +789,7 @@ def finalize(cases, plain=False, put=None, root=None):
         hidden = {
             "answer_category": c.get("answer_category"), "accept": c.get("accept") or [], "answer_diagnosis": c.get("answer_diagnosis"),
             "source_wording": c.get("source_wording"), "dx_keys": c.get("dx_keys"), "cat_is_dx": c["cat_is_dx"], "dx_q": c["dx_q"], "choices": qs,
+            "key_dx": c.get("key_dx") if c.get("dx_keys") and c.get("key_dx") != c.get("answer_diagnosis") else None,     # the diagnosis the key was written for
             "category_inferred": c.get("category_inferred"), "audit_note": c.get("audit_note"),
             "pre_captions": [im.get("caption") or "" for im in c["pre"]],
             "post": [{"file": put(im["file"], made), "caption": im.get("caption") or "", "kind": im.get("kind")} for im in c["post"]],
@@ -589,22 +829,39 @@ def write_js(path, pub, links, cases, n_img, plain=False):
         if c.get("answer_category"):
             opts.setdefault(c["reporting_system"], ORDER[c["reporting_system"]])
     meta = {"options": opts, "sealed": not plain, "cases": len(pub), "images": n_img}
+    sites = sorted({c.get("organ_system") or "" for c in cases if c.get("dx_keys")} & set(MARK["rows"]))
+    mark = {"vocab": MARK["vocab"], "rows": {s: MARK["rows"][s] for s in sites}} if sites else None      # the rows of a site are those of the whole collection, also in a subset
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("window.QUIZ_META = " + json.dumps(meta, ensure_ascii=False, separators=(",", ":")) + ";\n")
+        if mark:
+            fh.write("window.QUIZ_MARK = " + json.dumps(mark if plain else seal(mark, MARK_ID), ensure_ascii=False, separators=(",", ":")) + ";\n")
         fh.write("window.CASES = " + json.dumps(pub, ensure_ascii=False, separators=(",", ":")) + ";\n")
         fh.write("window.LINK_CASES = " + json.dumps(links, ensure_ascii=False, separators=(",", ":")) + ";\n")
+
+
+def scraped():
+    """The records as scraped and normalised, with no ruling applied and nothing tidied for the page. The audit's rulings refer to these:
+    its question positions count these questions, and its corrections are differences from these fields."""
+    cases = base_records()[0]
+    for c in cases:
+        c["pre"], c["post"], c["history_pre"], c["dx_q"], c["cat_is_dx"] = c["images"], [], c.get("clinical_history"), -1, False
+        c["question_pre"] = None if c.get("choices") else c.get("question")
+    return cases
 
 
 def build(audit=True):
     cases, links, dropped = base_records()
     held = Counter()
+    MARK.update(vocab=[], rows={})
     if audit:
         cases, held = apply_overlay(cases)
+        MARK.update(marking_tables(cases))
     else:
         for c in cases:
             c["pre"], c["post"], c["history_pre"], c["dx_q"], c["cat_is_dx"] = c["images"], [], c.get("clinical_history"), -1, False
             c["question_pre"] = None if c.get("choices") else c.get("question")
             tidy_category(c)
+            category_repeats(c)
     return cases, links, dropped, held
 
 
@@ -656,6 +913,48 @@ def selftest():
     raw = base64.b64decode(seal(obj, "x-1"))
     assert json.loads(bytes(a ^ b for a, b in zip(raw, keystream("x-1", len(raw)))).decode("utf-8")) == obj
     assert cut_sentences("A 60-year-old man. Biopsy showed melanoma. Now a neck mass.", ["biopsy showed melanoma"]) == "A 60-year-old man. Now a neck mass. […]"
+    # answer keys of flat option lists: a stricter kind of match on a later field beats a looser one on an earlier field
+    paris = ["Negative for High Grade Urothelial Carcinoma (NHGUC)", "Low Grade Urothelial Neoplasm (LGUN)", "Atypical Urothelial Cells (AUC)",
+             "Suspicious for High Grade Urothelial Carcinoma (SHGUC)", "High Grade Urothelial Carcinoma (HGUC)", "Other Primary or Metastatic Malignancy"]
+    assert match_options(paris, [["Suspicous for High Grade Urothelial Carcinoma"], ["SHGUC"]], "Paris") == [3]
+    assert match_options(["High grade urothelial carcinoma", "Suspicious for HGUC", "Negative"], [["Suspicious for high grade urothelial carcinoma"]]) == []
+    assert match_options(["Lipoma", "Myxoid liposarcoma", "Schwannoma"], [["Low-grade myxoid liposarcoma (vulval cyst)"]]) == [1]
+    assert match_options(["Seminoma", "Lymphoma"], [["Lymphoma"], ["Seminoma"]]) == [1]
+    # the source's own option letters are removed only from a whole list that carries them in order
+    assert strip_markers(["A) Endometrial cells", "B) Small cell carcinoma"]) == (["Endometrial cells", "Small cell carcinoma"], True)
+    assert strip_markers(["(a) yes", "(b) no", "(c) maybe"])[0] == ["yes", "no", "maybe"]
+    assert strip_markers(["1. One", "2. Two"])[0] == ["One", "Two"]
+    for keep in (["A. fumigatus", "Candida albicans"], ["B cell lymphoma", "T cell lymphoma"], ["A) x", "C) y"], ["A) x", "B. y"], ["B) x", "C) y"], ["(A. x", "(B. y"]):
+        assert strip_markers(keep) == (keep, False), keep
+    q = norm_choices({"id": "t5", "choices": ["A. Lymphoma", "B. Seminoma", "C. Plasmacytoma"], "correct_choice": "B. Seminoma", "answer_diagnosis": "Seminoma"})
+    assert q[0]["options"] == ["Lymphoma", "Seminoma", "Plasmacytoma"] and q[0]["answer"] == ["B"] and q[0]["answer_text"] == "Seminoma", q
+    q = norm_choices({"id": "t6", "choices": [{"question": "q", "options": ["A) x", "B) y"], "answer": "B", "answer_text": "B) y"}]})
+    assert q[0]["options"] == ["x", "y"] and q[0]["answer"] == ["B"] and q[0]["answer_text"] == "y", q
+    # the diagnosis question of a flat option list, an audit ruling, a restored copy of a scraped question
+    flat = lambda: {"id": "t7", "flat_q": True, "choices": [{"question": "Interpretation?", "options": ["Lymphoma", "Seminoma"], "answer": ["B"]}]}
+    c = flat(); fix_choices(c, {}, {}); assert c["dx_q"] == 0, c
+    c = flat(); fix_choices(c, {"note": "reviewed"}, {}); assert c["dx_q"] == -1, c
+    c = flat(); fix_choices(c, {"dx_q": 0, "note": "reviewed"}, {}); assert c["dx_q"] == 0, c
+    c = {"id": "t8", "choices": [{"question": "Which marker?", "options": ["TG", "TTF-1"], "answer": ["A"]}]}
+    fix_choices(c, {"dx_q": 1, "note": "x"}, {"add_choices": [{"question": "Which  marker?", "options": ["A) TG", "B) TTF-1"], "answer": ["A"]}]})
+    assert len(c["choices"]) == 1 and c["dx_q"] == 0, c
+    # a source question that only repeats the page's category question is left out; without a category question it is the diagnosis question
+    c = {"id": "t9", "reporting_system": "Paris", "answer_category": "Suspicious for HGUC (SHGUC)", "dx_q": 0,
+         "choices": [{"question": "Select your interpretation:", "options": paris, "answer": ["D"]}], "question": "Select your interpretation:"}
+    assert len(category_repeats(c)) == 1 and c["choices"] is None and c["dx_q"] == -1 and c["question"] is None, c
+    c = {"id": "t10", "reporting_system": "Paris", "answer_category": None, "dx_q": -1, "choices": [{"question": "q", "options": paris, "answer": ["D"]}]}
+    assert not category_repeats(c) and c["dx_q"] == 0, c
+    c = {"id": "t11", "reporting_system": "Bethesda (cervical)", "answer_category": "Other malignant neoplasm", "dx_q": 0,
+         "choices": [{"question": "q", "options": ["Metastatic Adenocarcinoma", "Radiation/Treatment effect", "Sarcoma", "Squamous cell carcinoma"], "answer": ["C"]}]}
+    assert not category_repeats(c) and c["dx_q"] == 0, c
+    # link-only rows: titles that give the answer away
+    assert title_reveals("File:Adenocarcinoma in Hilar Lymph Node, FNA (4706650000).jpg", "Adenocarcinoma in Hilar Lymph Node")
+    assert title_reveals("File:Mesothelioma cytology 1.jpg", "Malignant mesothelioma")
+    assert title_reveals("File:Pap, Interpreted as ASC-US (8097128692).jpg", "Atypical squamous cells of undetermined significance (ASC-US)", "ASC-US", "Bethesda (cervical)")
+    assert title_reveals("Acinic cell carcinoma with high grade transformation", "Acinic cell carcinoma with high-grade transformation")
+    assert not title_reveals("Pulmonary cytopathology", "Squamous cell carcinoma")
+    assert not title_reveals("Cytopathology Case 07: Fine Needle Aspiration of a Parotid Mass on 61-Year-Old Man", "Acinic Cell Carcinoma")
+    assert not title_reveals("Quiz:Pap test 3", "LSIL", "LSIL", "Bethesda (cervical)")
     for b in bad:
         print("category rule:", b)
     print("selftest", "FAILED" if bad else "ok")

@@ -31,7 +31,7 @@ def main():
     notes = json.load(open(os.path.join(A, "apply_notes.json"), encoding="utf-8"))
     ov = json.load(open(os.path.join(B.AUDIT, "overlay.json"), encoding="utf-8"))
     keys = B.read_json(os.path.join(B.AUDIT, "dx_keys.json"), {})
-    base, _, _, _ = B.build(audit=False)
+    base = B.scraped()
     cases, links, _, held = B.build(audit=True)
     pub, _ = B.finalize(cases)
     img_ov, crops = ov["images"], ov["crops"]
@@ -79,7 +79,8 @@ def main():
         ("Decisions", "model agents (strongest tier)", "one ruling per record and per atlas group from all the findings on it"),
         ("Fact check", "model agents (strongest tier) with PubMed", f"{sum(v for k, v in fc.items() if 'not checked' not in k)} statements the audit itself added or changed (notes for readers, answer keys, categories)"),
         ("Typed-answer keys", "model agents (fast tier), then strongest tier", f"{len(keys)} keys, one per distinct reference diagnosis; {len(kfix)} that also accepted another diagnosis at the same site were reviewed and {sum(1 for r in kfix if r.get('changed'))} tightened"),
-        ("Code", "model agents (strongest tier)", "quiz page and build script: answer handling, scoring, storage, phone gestures"),
+        ("Code", "model agents (strongest tier)", "quiz page, build and packaging tools: answer handling, scoring, storage, phone gestures; then three reviews of the staged flow, "
+                 "the weekly challenge and robustness (36 findings, each reproduced by a second agent before it was fixed)"),
     ]) + "\n")
     R.append("No reviewer was a human pathologist. Treat every correction as a proposal with its reasons attached, and the points under “Still open” as needing a pathologist's eye.\n")
 
@@ -130,8 +131,9 @@ def main():
              f"Notes among them are not shown to residents until confirmed. The reviewers' longer list of {len(notes['external_questions'])} literature questions is in `REVIEWER_QUESTIONS.md`.\n")
 
     R.append("## Typed diagnoses\n")
-    R.append(f"Every case now has an answer key for the typed diagnosis ({len(keys)} keys). A key lists the wordings that earn full credit and those that earn partial credit; the marking forgives spelling slips, "
-             "reads words after a negation as denied, and reads only the first of several diagnoses. "
+    R.append(f"Every case now has an answer key for the typed diagnosis ({len(keys)} keys). A key lists the wordings that earn full credit and those that earn partial credit; the marking forgives a spelling slip in a long word "
+             "unless what was typed is itself a term of another key (\"adenoma\" is not read as \"adenocarcinoma\", \"LGSIL\" not as \"HGSIL\"), reads words after a negation as denied, "
+             "and marks only the first of several diagnoses, also when a different diagnosis of the same site is simply written in front of the right one. "
              f"For {sum(1 for k in keys.values() if k.get('cat_is_dx'))} reference diagnoses the diagnosis is the reporting category itself, so the category is not asked again after a correct typed answer. "
              "`tools/dxmatch.py` is the marking program; the quiz page carries the same algorithm, and `tools/audit_dxkeys.py --parity` compares the two.\n")
     R.append("A key is a list of accepted wordings written by a model, not a pathologist's marking. It will sometimes refuse a correct answer worded in a way nobody listed. In practice mode a resident can then mark the answer themselves (recorded as self-marked); "

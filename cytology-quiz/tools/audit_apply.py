@@ -170,8 +170,8 @@ def case_decisions(by_id):
             if x["add_choices"]:
                 t["add_choices"] = x["add_choices"]
                 stat["source questions restored"] += len(x["add_choices"])
-            if x["diagnosis_question"] >= 0:
-                o["dx_q"] = x["diagnosis_question"]
+            if x["diagnosis_question"] >= 0 or c.get("choices") or x["add_choices"]:
+                o["dx_q"] = x["diagnosis_question"]          # -1 is a ruling too: a reviewed record whose questions hold no diagnosis question
             if x["reader_note"]:
                 o["reader_note"] = x["reader_note"]
                 stat["audit notes for the reader"] += 1
@@ -240,7 +240,7 @@ def findings_export(by_id):
 
 
 def main():
-    cases, _, _, _ = B.build(audit=False)
+    cases = B.scraped()
     by_id = {c["id"]: c for c in cases}
     I = {}
     for line in open(os.path.join(A, "images.jsonl"), encoding="utf-8"):

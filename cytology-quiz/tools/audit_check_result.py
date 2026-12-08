@@ -176,6 +176,9 @@ def main():
     elif name.startswith(("key_", "keyx_", "kfix_")):
         import re
         import dxmatch as M
+        kf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "audit", "dx_keys.json")
+        if os.path.exists(kf):                                    # mark as the page does: a word of any answer key is never read as a misspelling
+            M.set_vocab(M.vocab_of(list(json.load(open(kf, encoding="utf-8")).values()) + list(res.get("rows", []))))
         rows = {r["sig"]: r for r in shard["rows"]}
         GENERIC = {"carcinoma", "tumor", "tumour", "neoplasm", "malignant", "malignancy", "benign", "lesion", "cell", "cells", "positive", "negative", "atypical", "cancer", "mass", "normal"}
         for k in res.get("rows", []):

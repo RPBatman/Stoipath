@@ -55,7 +55,9 @@ const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed
     const st = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('cytoquiz.attempts.v1')); return { rec: a[a.length - 1], n: a.length, chip: document.querySelector('#ptsChip .pts').textContent,
       thumbs: document.querySelectorAll('#thumbs .th').length, ref: document.querySelector('#refBox').innerText, credit: document.querySelector('#credit').innerText }; });
     const rec = st.rec, nq = (h.choices || []).length, byCat = !!(c.cat && h.cat_is_dx) && !(h.dx_q >= 0);
-    const max = 3 + (c.cat && !byCat ? 1 : 0) + nq - (h.dx_q >= 0 ? 1 : 0);
+    // follow-up questions count only once they were put: those after the diagnosis question, or all of them when a category question comes first
+    const nFollow = (h.choices || []).filter((q, i) => h.dx_q >= 0 ? i > h.dx_q : !!c.cat).length;
+    const max = 3 + (c.cat && !byCat ? 1 : 0) + nq - (h.dx_q >= 0 ? 1 : 0) - (act.includes('follow') ? 0 : nFollow);
     if (st.n !== n + 1) bad(`attempts stored: ${st.n}`);
     if (rec.id !== c.id) bad('record id');
     if (rec.max !== max) bad(`max ${rec.max}, expected ${max}`);
