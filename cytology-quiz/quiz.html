@@ -718,8 +718,15 @@ function start() {
 }
 
 /* ---------- viewer ---------- */
-const LOCAL = location.protocol === "file:";                            // opened from a folder: a picture that fails is a file that is not there
+const LOCAL = location.protocol === "file:";                            // opened from a folder: a picture that fails is a file that is missing or damaged
+// The note about an incomplete folder: what was found, then what to do. Once shown it stays until the page is reloaded.
+function noPics(found) {
+  $("#noPics").textContent = found + " If the collection came as several zip files, unpack every one of them into the same folder. If the folder is synced from a shared drive, wait until the sync has finished. Then reload this page." +
+    (chOn ? " Do not start or continue the weekly challenge until the folder is complete." : "");
+  $("#noPics").classList.remove("hidden");
+}
 // A folder unpacked or synced only in part looks complete until a picture is asked for: test a few across the whole set at the start.
+// Twelve cannot find every gap: the viewer shows the note too, the first time a picture of a case fails.
 function checkPictures() {
   const all = [...new Set(CASES.flatMap(c => c.pre || []))].sort(), n = Math.min(12, all.length);
   let done = 0, lost = 0;
@@ -727,9 +734,7 @@ function checkPictures() {
     const t = new Image();
     t.onload = t.onerror = e => {
       lost += e.type === "error";
-      if (++done < n || !lost) return;
-      $("#noPics").textContent = `Pictures are missing from the img folder beside this page (${lost} of ${n} tried did not load). If the collection came as several zip files, unpack every one of them into the same folder. If the folder is synced from a shared drive, wait until the sync has finished. Then reload this page.`;
-      $("#noPics").classList.remove("hidden");
+      if (++done === n && lost) noPics(`Pictures are missing from the img folder beside this page (${lost} of ${n} tried did not load).`);
     };
     t.src = all[Math.floor((i + 0.5) * all.length / n)];
   }
@@ -740,7 +745,12 @@ function applyT() { img.style.transform = `translate(${V.x}px,${V.y}px) scale(${
 function fit() { const r = viewer.getBoundingClientRect(); if (!img.naturalWidth || !r.width) return; V.s = Math.min(r.width/img.naturalWidth, r.height/img.naturalHeight); V.x = (r.width - img.naturalWidth*V.s)/2; V.y = (r.height - img.naturalHeight*V.s)/2; V.fit = true; V.w = r.width; V.h = r.height; applyT(); }
 function zoomAt(f, cx, cy) { const r = viewer.getBoundingClientRect(); cx ??= r.width/2; cy ??= r.height/2; const ns = Math.max(0.05, Math.min(8, V.s*f)); V.x = cx - (cx - V.x)*ns/V.s; V.y = cy - (cy - V.y)*ns/V.s; V.s = ns; V.fit = false; applyT(); }
 img.addEventListener("load", () => { img.style.visibility = ""; $("#vErr").classList.add("hidden"); fit(); });
-img.addEventListener("error", () => { if (!img.getAttribute("src")) return; img.style.visibility = "hidden"; $("#vinfo").textContent = ""; $("#vErrWhy").textContent = LOCAL ? " Its file is not in the img folder beside this page." : ""; $("#vErr").classList.remove("hidden"); });   // not a black box with the last picture's size
+img.addEventListener("error", () => {
+  if (!img.getAttribute("src")) return;
+  img.style.visibility = "hidden"; $("#vinfo").textContent = ""; $("#vErr").classList.remove("hidden");   // not a black box with the last picture's size
+  $("#vErrWhy").textContent = LOCAL ? " Its file is missing from the img folder beside this page, or is damaged." : "";
+  if (LOCAL && $("#noPics").classList.contains("hidden")) noPics("A picture of a case did not load: pictures are missing from the img folder beside this page, or a file is damaged.");
+});
 $("#vRetry").onclick = () => { if (S) showImage(S.k); };
 viewer.addEventListener("wheel", e => { e.preventDefault(); const r = viewer.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1/1.15, e.clientX - r.left, e.clientY - r.top); }, { passive:false });
 const ptrs = new Map();
@@ -785,8 +795,12 @@ function drawThumbs() {
 $("#postNote").onclick = e => {                                         // to the first teaching picture
   if (!e.target.closest("#toPost")) return;
   e.preventDefault();
-  const k = S.imgs.findIndex(im => im.post);
-  if (k >= 0) { showImage(k); viewer.scrollIntoView({ behavior:"smooth", block:"start" }); }
+  const k = S.imgs.findIndex(im => im.post), strip = $("#thumbs"), th = strip.children[k];
+  if (k < 0) return;
+  showImage(k);
+  if (th) strip.scrollLeft += th.getBoundingClientRect().left - strip.getBoundingClientRect().left;   // its thumbnail to the start of the strip
+  const top = viewer.getBoundingClientRect().top;
+  if (top < 0 || top >= innerHeight) viewer.scrollIntoView({ behavior:"smooth", block:"start" });        // the page moves only when the viewer is out of sight
 };
 $("#thumbs").onclick = e => { const b = e.target.closest(".th"); if (b) { showImage(+b.dataset.k); if (e.detail > 0) b.blur(); } };   // focus stays free for Enter, as with the options
 $(".vtools").addEventListener("click", e => { const b = e.target.closest("button"); if (b && e.detail > 0) b.blur(); });
@@ -989,7 +1003,7 @@ function reveal() {   // everything that was held back
   const post = Array.isArray(h.post) ? h.post : [], caps = h.pre_captions || [];
   S.imgs = c.pre.map((f, k) => ({ file:f, caption:caps[k] || "" })).concat(post.map(p => ({ file:p.file, caption:p.caption || "", post:true })));
   drawThumbs();
-  $("#postNote").innerHTML = post.length ? `${post.length === 1 ? "One teaching picture was" : post.length + " teaching pictures were"} added to the pictures above. <a href="#" id="toPost">Show ${post.length === 1 ? "it" : "them"}</a>` : "";
+  $("#postNote").innerHTML = post.length ? `${post.length === 1 ? "1 teaching picture was" : post.length + " teaching pictures were"} added to the pictures of this case. <a href="#" id="toPost">Show ${post.length === 1 ? "it" : "them"}</a>` : "";
   $("#postNote").classList.toggle("hidden", !post.length);
   const cap = S.imgs.map((im, k) => (im.caption || im.post) ? `<div><b>Image ${k+1}${im.post ? " (teaching image)" : ""}:</b> ${esc(im.caption)}</div>` : "").join("");
   $("#captions").innerHTML = cap; $("#captions").classList.toggle("hidden", !cap);

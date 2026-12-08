@@ -86,12 +86,23 @@ How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same c
   "HPV-negative squamous cell carcinoma" is a carcinoma.
 - **Spelling**: case, accents, plurals, full-width letters and British or American spelling do not matter. One slip is
   forgiven in words of 7 letters or more (two from 14), but never when what was typed is itself a term of the
-  collection: "adenoma" is not read as "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as
-  "unsatisfactory", "typical" not as "atypical". A word cut short stands for the key word when at least six letters
-  and six tenths of it are there ("granuloma" for "granulomatous"), but a term of the collection does not stand for a
-  longer word that names another thing (endings -itis, -oma, -oid, -osum): "thyroid" is not "thyroiditis" and "sarcoma"
-  is not "sarcomatoid". Before this limit any answer with the word "thyroid" earned "close" on 52 thyroiditis cases; of
-  1.1 million gradings (913 distinct keys against 1,210 reference diagnoses) the limit changes those and nothing else.
+  collection, or one of fifteen listed words that lie one letter from a key word: "adenoma" is not read as
+  "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as "unsatisfactory", "typical" not as "atypical",
+  "injection" not as "infection".
+- **Words cut short and compounds**: a word cut short stands for the key word when at least six letters and six tenths
+  of it are there ("granuloma" for "granulomatous", "thyroidit" for "thyroiditis"), with three exceptions. A word that
+  stops in front of an ending that names another thing (-itis, -oma, -oid, -osum) is that other thing: "thyroid" is
+  not "thyroiditis", "lipoblasts" are not a "lipoblastoma", "sarcoma" is not "sarcomatoid". An English adjective is
+  not the Latin name beside it: "intestinal metaplasia" is not Giardia intestinalis, "follicular lymphoma" is not
+  cystitis follicularis. And the first part of a compound is not the diagnosis: "lympho-epithelial cyst" is no
+  lymphoma. A compound typed in two parts is read as one word as well: "muco-epidermoid", "adeno carcinoma",
+  "intra-epithelial".
+
+  Against the version before, these rules and 18 edited keys move 187 of 2.0 million gradings (913 distinct keys
+  against all 2,168 reference wordings): 173 lose credit they should not have had (76 diagnoses with the word
+  "follicular" earned full credit on the one case of cystitis follicularis) and 14 gain it ("High-grade squamous
+  intra-epithelial lesion" was not recognised as HSIL). No case's own reference wording changes. Of 2,298 reference
+  diagnoses rewritten with a hyphen or a space inside a compound, 880 were marked down before and 16 are now.
 
 Measured on the 3,066 keyed cases (1,339 distinct answer keys):
 
@@ -120,6 +131,10 @@ The marking is a set of rules over answer keys, not a reader, and it errs on unu
   carcinoma" is close on a small cell carcinoma, "non-Hodgkin lymphoma" on a Hodgkin lymphoma;
 - an abbreviation is accepted only where the key lists it: "ca" for carcinoma in 256 of the 636 keys that name a
   carcinoma, and "high-grade TCC" or "HL" are refused.
+- a word of its own that lies one letter from a key word is told apart only when it is a term of the collection or on
+  the list of fifteen; another real word of that kind is still read as a slip of the key word;
+- "myo-epithelial carcinoma" typed with a hyphen is only close on the 8 cases whose key must tell it from
+  epithelial-myoepithelial carcinoma (the 16 forms counted above).
 
 In practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot.
 

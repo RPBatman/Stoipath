@@ -12,10 +12,15 @@ How an answer is read:
     are dropped;
   - one diagnosis is expected. Of several joined by "vs", "or", ";" or "?" only the first counts, and of two words
     joined by "/" the first ("LSIL/HSIL" is read as LSIL, "reactive/atypical urothelial cells" as reactive urothelial cells);
-  - a spelling slip is forgiven in words of 7 letters or more (one slip; two from 14 letters), and so is a clear
-    truncation. A slip is never assumed when the typed word is itself a word of the collection's answer keys
-    ("adenoma" is not a misspelt "adenoca"), when the first letters differ ("typical" / "atypical") or when the words
-    differ in hyper/hypo, macro/micro or inter/intra;
+  - a spelling slip is forgiven in words of 7 letters or more (one slip; two from 14 letters). A slip is never assumed
+    when the typed word is itself a word of the collection's answer keys ("adenoma" is not a misspelt "adenoca") or of
+    the short list REAL ("injection" is not "infection"), when the first letters differ ("typical" / "atypical") or
+    when the words differ in hyper/hypo, macro/micro or inter/intra;
+  - a word cut short stands for the key word ("thyroidit" for thyroiditis, "granuloma" for granulomatous), but not
+    when it stops in front of an ending that names something else ("thyroid" is not thyroiditis, "lipoblast" not
+    lipoblastoma, "sarcoma" not sarcomatoid), not when the key word is the Latin name beside an English adjective
+    ("intestinal" / "intestinalis") and not when it ends in the "o" of a compound ("lympho-epithelial" is no lymphoma);
+  - a compound typed in two parts is read as one word as well: "muco-epidermoid", "adeno carcinoma", "pseudo cyst";
   - words that follow "no", "not", "without", "negative for", "rule out", "exclude" ... are read as denied up to the next
     comma, colon, bracket, sentence stop, spaced dash or "but / with / however / favor / showing / than". They cannot
     satisfy a term, unless the synonym itself contains such a word ("negative for malignancy"). "and" does not end a
@@ -65,10 +70,16 @@ def stem(w):
     return w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith(("ss", "is", "us")) else w
 
 
+# words of their own that lie one slip from a word of the answer keys without being in a key themselves (injection / infection)
+REAL = ("injection", "osteoblast", "osteoblastic", "torulopsis", "paranasal", "desmoid", "chordoid", "structure", "strumal", "gastrin", "microcytic", "endocervicosis",
+        "hematic", "lipidic", "premenopausal")
+
+
 def set_vocab(ws):
     """Words that a typed word must match exactly: it is then a term of its own, not a misspelling of a neighbour."""
     VOCAB.clear()
     VOCAB.update(stem(w) for w in ws)
+    VOCAB.update(stem(w) for w in REAL)
 
 
 def fold(s):
@@ -216,23 +227,30 @@ def slip(t, x):
     return osa(t, x, slack) <= slack
 
 
-OTHER_THING = ("itis", "oma", "oid", "osum")   # endings that make another diagnosis of a word: thyroid/thyroiditis, sarcoma/sarcomatoid
+OTHER_THING = ("itis", "oma", "oid", "osum")   # endings that make another diagnosis of a word: thyroid/thyroiditis, sarcoma/sarcomatoid, lipoblast/lipoblastoma
+LATIN = (("al", "is"), ("ar", "is"), ("ic", "a"))   # the English adjective is not the Latin name: intestinal/intestinalis, follicular/follicularis, cystic/cystica
 
 
 def short_for(t, x):
-    """Is the typed word t the key word x cut short (granuloma for granulomatous, signet for signet-ring)? Not when t is a
-    term of its own and the missing ending names something else."""
+    """Is the typed word t the key word x cut short (granuloma for granulomatous, signet for signet-ring, thyroidit for thyroiditis)?
+    Not when t stops in front of an ending that names something else, and not when x is the Latin form of the adjective t."""
     if not (len(t) >= 6 and x.startswith(t) and len(t) >= 0.6 * len(x)):
         return False
-    return not (t in VOCAB and any(x.endswith(e) and not t.endswith(e) for e in OTHER_THING))
+    if any(x.endswith(e) and len(x) - len(t) >= len(e) for e in OTHER_THING):
+        return False
+    return not any(t.endswith(a) and x == t + b for a, b in LATIN)
 
 
 def word_hit(x, toks):
     x = stem(x)
-    for t in toks:
-        t = stem(t)
-        if t == x or slip(t, x) or short_for(t, x):
+    for i, raw in enumerate(toks):
+        t = stem(raw)
+        if t == x or slip(t, x) or (not raw.endswith("o") and short_for(t, x)):     # "lympho", "pseudo", "hepato" begin a compound; they are no key word cut short
             return True
+        if i + 1 < len(toks) and len(raw) >= 3 and len(toks[i + 1]) >= 3 and x.startswith(raw):   # a compound typed in two parts: "muco-epidermoid", "adeno carcinoma", "signet ring"
+            both = stem(raw + toks[i + 1])
+            if both == x or slip(both, x):
+                return True
     return False
 
 
@@ -507,6 +525,22 @@ SELFTEST_SHORT = [
      [("granulomatous inflammation", "full"), ("granulomas, inflammation", "full"), ("granuloma", "partial")]),
     ({"f": [["sarcomatoid", "carcinoma|mesothelioma"]], "p": [["sarcomatoid"]]},
      [("sarcomatoid carcinoma", "full"), ("sarcomatoid mesotheliomas", "full"), ("sarcoma", "none"), ("carcinoma and sarcoma", "none")]),
+    ({"f": [["warthin"], ["papillary cystadenoma lymphomatosum"]]},
+     [("Warthin tumour", "full"), ("papillary cystadenoma lymphomatosum", "full"), ("papillary cystadenoma lymphomatos", "full"), ("papillary cystadenoma lymphoma", "none"),
+      ("papillary cyst-adenoma lymphomatosum", "full")]),
+    ({"f": [["hepatoma|hepatocellular carcinoma"]]},
+     [("hepatoma", "full"), ("hepatom", "full"), ("hepato-blastoma", "none"), ("hepato-cellular adenoma", "none"), ("hepato-cellular carcinoma", "full"), ("hepato cellular carcinoma", "full")]),
+    ({"f": [["lipoblastoma"]]}, [("lipoblastoma", "full"), ("lipoblastom", "full"), ("lipo-blastoma", "full"), ("liposarcoma (lipoblasts present)", "none"), ("lipoblast", "none")]),
+    ({"f": [["giardia|giardiasis|intestinalis|duodenalis"]]},
+     [("Giardia", "full"), ("G. duodenalis", "full"), ("Giardia intestinalis", "full"), ("intestinal metaplasia", "none"), ("normal duodenal mucosa", "none")]),
+    ({"f": [["cystitis", "cystica|cystic"], ["cystica"]], "p": [["cystitis"]]},
+     [("cystitis cystica", "full"), ("cystic cystitis", "full"), ("cystica", "full"), ("adenoid cystic carcinoma", "none"), ("cystic change", "none")]),
+    ({"f": [["lymphoma"]], "p": [["lymphoid"]]}, [("lymphoma", "full"), ("lymphom", "full"), ("benign lympho-epithelial cyst", "none"), ("lympho-plasmacytic infiltrate", "none")]),
+    ({"f": [["mucoepidermoid", "carcinoma"]]},
+     [("mucoepidermoid carcinoma", "full"), ("muco-epidermoid carcinoma", "full"), ("muco epidermoid carcinoma", "full"), ("muco-epidermiod carcinoma", "full"), ("epidermoid carcinoma", "none")]),
+    ({"f": [["atypical", "carcinoid"]], "p": [["carcinoid"]]}, [("atypical carcinoid", "full"), ("a typical carcinoid", "partial"), ("typical carcinoid", "partial")]),
+    ({"f": [["infection|abscess"]]}, [("infection", "full"), ("infecton", "full"), ("injection site reaction", "none")]),
+    ({"f": [["osteoclast|osteoclastic", "giant cell"]]}, [("osteoclastic giant cell tumor", "full"), ("osteoblastic giant cell tumor", "none"), ("osteoclasstic giant cells", "full")]),
 ]
 
 
@@ -514,6 +548,12 @@ if __name__ == "__main__":
     import json
     import sys
     if len(sys.argv) > 2:            # python3 -I tools/dxmatch.py '{"f": [["small cell", "carcinoma"]]}' "answer one" "answer two"
+        import os
+        try:                         # with the vocabulary of the collection's keys, as the page marks; without a context (site, system)
+            with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "audit", "dx_keys.json"), encoding="utf-8") as fh:
+                set_vocab(vocab_of(json.load(fh).values()))
+        except (OSError, ValueError):
+            print("note: audit/dx_keys.json was not read; no word counts as a term of its own", file=sys.stderr)
         for a in sys.argv[2:]:
             print(f"{grade(a, json.loads(sys.argv[1])):8}{a}")
         sys.exit(0)

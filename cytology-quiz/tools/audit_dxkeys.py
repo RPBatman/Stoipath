@@ -147,6 +147,13 @@ def parity():
         "ASC-H. Invasion not identified.", "CIN 3. Invasion not identified.", "ASC-US. Lymphoma is unlikely.", "Candida sp. Invasion not identified.", "G3. Necrosis not seen.", "Satisfactory for evaluation. HSIL",
         "Satisfactory for evaluation; ASC-H", "V. Suspicious for malignancy and acinic cell carcinoma", "Suspicious of malignancy to high-grade carcinoma", "mucus and endometrial cells", "blood and papillary thyroid carcinoma",
         "Suspicious: adenocarcinoma", "Suspicious cells, metastatic adenocarcinoma", "Favor suspicious for malignancy", "Suspicious for malignancy, favor adenocarcinoma", "...", "\u2014",
+        # words cut short, Latin names, compounds typed in two parts, words of their own beside a key word
+        "thyroid", "thyroidit", "lipoblasts present", "reactive osteoblasts", "papillary cystadenoma lymphoma", "carcinoma and sarcoma", "follicular lymphoma", "intestinal metaplasia",
+        "normal duodenal mucosa", "adenoid cystic carcinoma", "G. duodenalis", "solid pseudo-papillary neoplasm", "pseudo cyst", "benign lympho-epithelial cyst", "lympho-plasmacytic infiltrate",
+        "hepato-blastoma", "hepato-cellular carcinoma", "hepatom", "carcino-sarcoma", "melano-cytic nevus", "muco-epidermoid carcinoma", "muco epidermiod carcinoma", "adeno carcinoma",
+        "adeno-carcinoma in situ", "High-grade squamous intra-epithelial lesion", "lacto bacilli", "neuro-endocrine tumour", "fibro-adenoma", "myo-epithelial carcinoma", "signet ring cell carcinoma",
+        "small-cell carcinoma", "a typical carcinoid", "injection site reaction", "osteoblastic giant cell tumor", "Torulopsis glabrata", "paranasal cells", "Schwann cell tumour",
+        "sarcoma-like carcinoma", "leishmaniosis", "lymphocytic inflammation of the thyroid", "papillary thyroid carcinoma with lymphocytic inflammation", "asbestos bodies", "no lympho-epithelial lesion",
         "\uff28\uff33\uff29\uff2c", "\uff2c\uff33\uff29\uff2c\uff0c HSIL", "\ufb01broadenoma", "HSIL\u00a0(CIN\u00a03)", "\u0130nvasive carcinoma", "stra\u00dfe \u03c3\u03c2 carcinoma", "ad\u00e9nocarcinome", "A\u0308denocarcinoma"]
     rnd, work = random.Random(5), []
     for c in cases[::4]:

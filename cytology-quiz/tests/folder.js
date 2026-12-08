@@ -1,113 +1,205 @@
 // The quiz opened from a folder (file://), as someone who received the collection as a download has it:
-// a folder that holds only part of the pictures says so on the first screen, a complete one does not;
+// a folder that lacks pictures says so, on the first screen or when the first picture of a case fails, and a complete one does not;
+// served over a local port the page tries no picture and blames no folder; a folder without cases.js says what to do;
 // after the answer the teaching pictures are pointed to; the results tables stay inside a phone screen.
-// Usage: node tests/folder.js        (needs cases.js and img/ of the full build; no server)
+// Usage: node tests/folder.js        (needs cases.js and img/ of the full build; starts its own server on a free port and stops it)
+//        QUIZ_PAGE=/path/to/quiz.html node tests/folder.js        (another copy of the page, with the data and pictures of this folder)
 const { chromium } = require('playwright');
-const fs = require('fs'), os = require('os'), path = require('path');
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const { loadCases, unseal } = require('./lib.js');
-const HERE = path.resolve(__dirname, '..');
+const HERE = path.resolve(__dirname, '..'), PAGE = process.env.QUIZ_PAGE || path.join(HERE, 'quiz.html');
 const W = loadCases(HERE + '/cases.js');
+const CASES = W.CASES.filter(c => c.pre && c.pre.length).map(c => ({ c, post: unseal(c).post || [] }));
 let fails = 0, checks = 0;
 const ok = (c, w) => { checks++; if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + w); };
 const fileUrl = p => 'file://' + p.split(path.sep).map(encodeURIComponent).join('/');
+const DESK = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 };
+const LONG = 'Insufficient/inadequate/non-diagnostic/or-otherwise-unbreakable-category-name';   // the longest names in the collection do not wrap
+
+// A folder as a download leaves it: the page, the data (unless left out) and the pictures named; pics null = all of them.
+function folder(tmp, name, pics, data = true) {
+  const dir = path.join(tmp, name);
+  fs.mkdirSync(dir);
+  fs.copyFileSync(PAGE, path.join(dir, 'quiz.html'));
+  if (data) fs.copyFileSync(path.join(HERE, 'cases.js'), path.join(dir, 'cases.js'));
+  if (!pics) { fs.symlinkSync(path.join(HERE, 'img'), path.join(dir, 'img'), 'junction'); return dir; }
+  fs.mkdirSync(path.join(dir, 'img'));
+  for (const f of pics) { const from = path.join(HERE, 'img', f), to = path.join(dir, 'img', f); try { fs.linkSync(from, to); } catch (e) { fs.copyFileSync(from, to); } }
+  return dir;
+}
+// The same folder not opened from disk: a plain file server on a free local port.
+function serve(root) {
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif' };
+  const srv = http.createServer((q, s) => {
+    const f = path.join(root, decodeURIComponent(q.url.split('?')[0]));
+    if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { s.writeHead(404); return s.end(); }
+    s.writeHead(200, { 'Content-Type': types[path.extname(f).toLowerCase()] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(s);
+  });
+  return new Promise(done => srv.listen(0, '127.0.0.1', () => done(srv)));
+}
+// Stored attempts with dropped points: "try again" on the results page then opens exactly the case that is wanted.
+const attempts = list => list.map((x, i) => ({ v: 3, id: x.c.id, t: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(), mode: 'practice', week: null, system: 'A reporting system', ref: LONG,
+  organ: 'x', source: 's', self: null, secs: 5, chose: LONG, mcOk: false, catAuto: false, qOk: [], dxQ: -1, catIsDx: false, keyed: true, typedOffered: true, dx: 'zzz', tRes: 'none', skipped: false, pts: 0, max: 4, score: 0 }));
+async function open(browser, url, viewport, list = []) {
+  const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 600 });
+  const page = await ctx.newPage();
+  page.errs = []; page.asked = [];
+  page.on('pageerror', e => page.errs.push(e.message));
+  page.on('request', r => page.asked.push(r.url()));
+  await page.addInitScript(recs => { try { localStorage.setItem('cytoquiz.attempts.v1', JSON.stringify(recs)); } catch (e) {} }, attempts(list));
+  await page.goto(url);
+  return page;
+}
+const vis = (page, sel) => page.locator(sel).isVisible();
+const noteOf = async page => (await vis(page, '#noPics')) ? page.locator('#noPics').innerText() : '';        // the note about missing pictures, '' while it is not shown
+const pictures = page => page.asked.filter(u => /\/img\/[^/]+$/.test(u)).map(u => decodeURIComponent(u.slice(u.lastIndexOf('/') + 1)));
+// The first of these cases that the results page offers (a case of this week's challenge is held back there), opened through "try again".
+async function openCase(page, list) {
+  await page.click('#btnStats'); await page.waitForSelector('#statsMissed table');
+  const offered = new Set(await page.$$eval('#statsMissed a[data-review]', as => as.map(a => a.dataset.review)));
+  const x = list.find(x => offered.has(x.c.id));
+  if (!x) return null;
+  await page.evaluate(id => [...document.querySelectorAll('#statsMissed a[data-review]')].find(a => a.dataset.review === id).click(), x.c.id);
+  await page.waitForSelector('#vCase:not(.hidden)');
+  await page.waitForFunction(() => document.querySelector('#mainImg').naturalWidth > 0 || !document.querySelector('#vErr').classList.contains('hidden'));
+  return x;
+}
+const viewerOf = page => page.evaluate(() => ({ err: !document.querySelector('#vErr').classList.contains('hidden'), text: document.querySelector('#vErr').innerText.replace(/\s+/g, ' ').trim() }));
+async function answerWrong(page) {
+  if (await vis(page, '#txtDx')) { await page.fill('#txtDx', 'zzz'); await page.click('#btnTyped'); }
+  for (let g = 0; g < 8 && !(await vis(page, '#revealBox')); g++) {
+    if (await vis(page, '#dxBtns')) {
+      if (await vis(page, '#catBox')) await page.locator('#choices button').first().click();
+      await page.click('#btnDx');
+      if (await vis(page, '#dxBtns')) await page.click('#btnDx');
+    } else if (await vis(page, '#followBtns')) {
+      await page.click('#btnFollow');
+      if (await vis(page, '#followBtns')) await page.click('#btnFollow');
+    }
+  }
+  await page.waitForTimeout(700);                                         // the page has come to rest on the reveal
+  return vis(page, '#revealBox');
+}
+const noteAfter = async page => (await vis(page, '#postNote')) ? (await page.locator('#postNote').innerText()).replace(/\s+/g, ' ').trim() : '';
+const layout = page => page.evaluate(() => {
+  const strip = document.querySelector('#thumbs'), all = [...strip.querySelectorAll('.th')], on = strip.querySelector('.th.on'), s = strip.getBoundingClientRect();
+  const inside = t => { const r = t.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1; };
+  return { href: location.href, y: Math.round(scrollY), room: Math.round(document.documentElement.scrollHeight - innerHeight - scrollY), top: Math.round(document.querySelector('#viewer').getBoundingClientRect().top),
+           on: all.indexOf(on), teaching: !!on && on.classList.contains('post'), onInStrip: !!on && inside(on), firstTeachingInStrip: all.some(t => t.classList.contains('post')) && inside(all.find(t => t.classList.contains('post'))) };
+});
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cytoquiz-folder-'));
   const browser = await chromium.launch();
+  let srv = null;
+  const errs = [];
   try {
     // 1. a folder with the page, the data and the first third of the pictures (what one of three zip parts leaves)
-    const part = path.join(tmp, 'part one (of 3)');                       // a name with spaces and brackets, as downloads have
-    fs.mkdirSync(path.join(part, 'img'), { recursive: true });
-    for (const f of ['quiz.html', 'cases.js']) fs.copyFileSync(path.join(HERE, f), path.join(part, f));
-    const pics = fs.readdirSync(path.join(HERE, 'img')).sort(), kept = pics.slice(0, Math.floor(pics.length / 3));
-    for (const f of kept) { try { fs.linkSync(path.join(HERE, 'img', f), path.join(part, 'img', f)); } catch (e) { fs.copyFileSync(path.join(HERE, 'img', f), path.join(part, 'img', f)); } }
-    const have = new Set(kept.map(f => 'img/' + f));
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
-    const errs = [];
-    page.on('pageerror', e => errs.push(e.message));
-    await page.goto(fileUrl(path.join(part, 'quiz.html')));
+    const pics = fs.readdirSync(path.join(HERE, 'img')).sort(), kept = pics.slice(0, Math.floor(pics.length / 3)), have = new Set(kept.map(f => 'img/' + f));
+    const part = folder(tmp, 'part one (of 3)', kept);                     // a name with spaces and brackets, as downloads have
+    const gone = CASES.filter(x => !have.has(x.c.pre[0])).slice(0, 6), there = CASES.filter(x => x.c.pre.every(f => have.has(f))).slice(0, 6);
+    let page = await open(browser, fileUrl(path.join(part, 'quiz.html')), DESK, gone.concat(there));
     await page.waitForSelector('#noPics:not(.hidden)', { timeout: 15000 }).catch(() => {});
-    const note = await page.locator('#noPics').innerText();
-    ok(await page.locator('#noPics').isVisible() && /Pictures are missing/.test(note) && /every one of them into the same folder/.test(note), 'a folder with a third of the pictures: the first screen says pictures are missing (' + note.slice(0, 80) + '...)');
+    const note = await noteOf(page);
+    ok(/^Pictures are missing/.test(note) && /every one of them into the same folder/.test(note), 'a folder with a third of the pictures: the first screen says pictures are missing (' + note.slice(0, 80) + '...)');
     const m = /\((\d+) of (\d+) tried/.exec(note) || [];
     ok(+m[2] === 12 && +m[1] >= 6 && +m[1] <= 10, 'about two thirds of the pictures tried are reported lost: ' + m[1] + ' of ' + m[2]);
-    // a practice set over all cases: skip along until a case whose first picture is missing and one whose first picture is there were seen
-    const first = Object.fromEntries(W.CASES.filter(c => c.pre.length).map(c => [c.pre[0], c]));
-    await page.selectOption('#selN', '0'); await page.click('#btnStart'); await page.waitForSelector('#vCase:not(.hidden)');
-    const seen = { gone: null, there: null };
-    for (let i = 0; i < 40 && !(seen.gone !== null && seen.there !== null); i++) {
-      const src = await page.getAttribute('#mainImg', 'src');
-      await page.waitForFunction(() => document.querySelector('#mainImg').naturalWidth > 0 || !document.querySelector('#vErr').classList.contains('hidden'));
-      const shown = await page.evaluate(() => ({ err: !document.querySelector('#vErr').classList.contains('hidden'), text: document.querySelector('#vErr').innerText }));
-      if (have.has(src)) seen.there = seen.there === null ? !shown.err : seen.there && !shown.err;
-      else seen.gone = seen.gone === null ? shown.err && /did not load\. Its file is not in the img folder/.test(shown.text) : seen.gone;
-      if (!first[src]) { seen.gone = false; break; }
-      await page.click('#btnSkip'); await page.waitForSelector('#revealBox:not(.hidden)'); await page.click('#btnNext'); await page.waitForTimeout(40);
-    }
-    ok(seen.gone === true, 'a missing picture: the viewer names the cause');
-    ok(seen.there === true, 'a picture that is there shows without the message');
-    ok(!errs.length, 'no script error in the partial folder' + (errs.length ? ': ' + errs[0] : ''));
-    await page.close();
+    ok(/Do not start or continue the weekly challenge until the folder is complete\./.test(note), 'the note says to leave the weekly challenge until the folder is complete');
+    let shown = (await openCase(page, there)) && await viewerOf(page);
+    ok(shown && !shown.err, 'a picture that is there shows without the message');
+    shown = (await openCase(page, gone)) && await viewerOf(page);
+    ok(shown && shown.err && /did not load\. Its file is missing from the img folder beside this page, or is damaged\./.test(shown.text), 'a missing picture: the viewer names the cause' + (shown ? ' (' + shown.text + ')' : ''));
+    ok(note && await noteOf(page) === note, 'the note keeps the count of the first screen after a picture failed in the viewer');
+    errs.push(...page.errs); await page.context().close();
 
-    // 2. the complete folder: no such note
-    const full = await browser.newPage({ viewport: { width: 1280, height: 860 } });
-    const errs2 = [], asked = [];
-    full.on('pageerror', e => errs2.push(e.message));
-    full.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) asked.push(r.url()); });
-    await full.goto(fileUrl(path.join(HERE, 'quiz.html')));
-    await full.waitForTimeout(2500);
-    ok(!(await full.locator('#noPics').isVisible()), 'the complete folder: no note about missing pictures');
-    ok(!asked.length && !errs2.length, 'opened from disk: nothing asked of the network, no script error' + (asked[0] || errs2[0] ? ': ' + (asked[0] || errs2[0]) : ''));
-    await full.close();
+    // 2. the same folder over a local port: there the page cannot know why a picture fails
+    srv = await serve(part);
+    page = await open(browser, `http://127.0.0.1:${srv.address().port}/quiz.html`, DESK, gone);
+    await page.waitForSelector('#vSetup:not(.hidden)'); await page.waitForTimeout(1500);
+    ok(pictures(page).length === 0 && !(await noteOf(page)), 'over a local port: no picture is asked for before a case is opened (' + pictures(page).length + '), no note about missing pictures');
+    shown = (await openCase(page, gone)) && await viewerOf(page);
+    ok(shown && shown.err && shown.text === 'This picture did not load. Try again' && !(await noteOf(page)), 'over a local port: a picture that fails is not blamed on a folder, in the viewer or in a note' + (shown ? ' (' + shown.text + ')' : ''));
+    errs.push(...page.errs); await page.context().close();
 
-    // 3. a phone screen: the teaching pictures are pointed to after the answer, and the results tables stay inside the screen
-    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
-    await phone.goto(fileUrl(path.join(HERE, 'quiz.html')));
-    const first3 = Object.fromEntries(W.CASES.filter(c => c.pre.length).map(c => [c.pre[0], c]));
-    await phone.selectOption('#selN', '0'); await phone.click('#btnStart'); await phone.waitForSelector('#vCase:not(.hidden)');
-    let c3 = null;
-    for (let i = 0; i < 200 && !c3; i++) {                                  // skip along to a case with several teaching pictures
-      const c = first3[await phone.getAttribute('#mainImg', 'src')];
-      if (c && c.n_post >= 2) c3 = c; else { await phone.click('#btnSkip'); await phone.waitForSelector('#revealBox:not(.hidden)'); await phone.click('#btnNext'); await phone.waitForTimeout(30); }
+    // 3. the complete folder: no note, nothing asked of the network; on a wide screen the link to the teaching pictures leaves the page where it is
+    const whole = folder(tmp, 'whole', null);
+    const calm = CASES.filter(x => x.post.length && x.c.pre.length + x.post.length <= 4).slice(0, 6);     // few pictures: the viewer stays in view beside the answer
+    page = await open(browser, fileUrl(path.join(whole, 'quiz.html')), DESK, calm);
+    await page.waitForSelector('#vSetup:not(.hidden)'); await page.waitForTimeout(2500);
+    const tried = pictures(page), net = page.asked.filter(u => !/^(file|data|blob):/.test(u));
+    ok(tried.length > 0 && !(await noteOf(page)), 'the complete folder: no note about missing pictures (' + tried.length + ' pictures tried)');
+    ok(!net.length && !page.errs.length, 'opened from disk: nothing asked of the network, no script error' + (net[0] || page.errs[0] ? ': ' + (net[0] || page.errs[0]) : ''));
+    let at = null, wide = null;
+    const used = new Set();
+    const inView = () => at && at.top >= 0 && at.top < DESK.height && at.room >= 20;                      // the viewer beside the answer, and the page could still move
+    for (let i = 0; i < 4 && !inView(); i++) {
+      wide = await openCase(page, calm.filter(x => !used.has(x))); used.add(wide);
+      at = wide && await answerWrong(page) && await vis(page, '#toPost') ? (await page.locator('#toPost').scrollIntoViewIfNeeded(), await layout(page)) : null;
     }
-    ok(!!c3, 'phone: a case with several teaching pictures came up' + (c3 ? ' (' + c3.id + ')' : ''));
-    const vis = sel => phone.locator(sel).isVisible();
-    const answerWrong = async () => {
-      if (await vis('#txtDx')) { await phone.fill('#txtDx', 'zzz'); await phone.click('#btnTyped'); }
-      for (let g = 0; g < 8 && !(await vis('#revealBox')); g++) {
-        if (await vis('#dxBtns')) {
-          if (await vis('#catBox')) await phone.locator('#choices button').first().click();
-          await phone.click('#btnDx');
-          if (await vis('#dxBtns')) await phone.click('#btnDx');
-        } else if (await vis('#followBtns')) {
-          await phone.click('#btnFollow');
-          if (await vis('#followBtns')) await phone.click('#btnFollow');
-        }
-      }
-      return vis('#revealBox');
-    };
-    ok(await answerWrong(), 'phone: the case answered through to the reveal');
-    const n = unseal(c3).post.length, text = await phone.locator('#postNote').innerText();
-    ok(await vis('#postNote') && text.startsWith(n + ' teaching pictures were added'), 'phone: the reveal says ' + n + ' teaching pictures were added');
-    const before = await phone.evaluate(() => document.querySelector('#viewer').getBoundingClientRect().top);
-    await phone.click('#toPost'); await phone.waitForTimeout(1200);
-    const st = await phone.evaluate(() => { const r = document.querySelector('#viewer').getBoundingClientRect(), on = document.querySelector('#thumbs .th.on');
-      return { top: Math.round(r.top), on: [...document.querySelectorAll('#thumbs .th')].indexOf(on), post: !!on && on.classList.contains('post') }; });
-    ok(before < -200 && st.top > -5 && st.top < 300 && st.post && st.on === c3.pre.length, `phone: the link brings the viewer back into view (from ${Math.round(before)} px) on the first teaching picture ` + JSON.stringify(st));
-    for (let i = 0; i < 2; i++) { await phone.click('#btnNext'); await phone.waitForSelector('#vCase:not(.hidden)'); await answerWrong(); }
-    await phone.click('#btnEnd'); await phone.click('#btnStats');
-    await phone.waitForSelector('#statsMissed table');
-    const wide = await phone.evaluate(() => {
-      const cell = document.querySelector('#statsMissed td'), cat = document.querySelector('#statsCat td');
-      if (cell) cell.textContent = 'Insufficient/inadequate/non-diagnostic/or-otherwise-unbreakable-category-name';   // the longest names in the collection do not wrap
-      if (cat) cat.textContent = 'Insufficient/inadequate/non-diagnostic/or-otherwise-unbreakable-category-name';
-      const m = document.querySelector('#statsMissed');
-      return { page: document.documentElement.scrollWidth, screen: window.innerWidth, tableScrollsInside: m.scrollWidth > m.clientWidth };
+    const ys = [];
+    for (let i = 0; inView() && i < 3; i++) { await page.click('#toPost'); await page.waitForTimeout(500); ys.push((await layout(page)).y); }
+    const end = await layout(page);
+    ok(inView() && ys.every(y => y === at.y) && end.teaching && end.on === wide.c.pre.length,
+      'wide screen: the link shows the first teaching picture and the page stays where it is' + (wide ? ' (' + wide.c.id + ')' : '') + ': ' + [at && at.y].concat(ys).join(' -> ') + ' ' + JSON.stringify({ top: end.top, on: end.on }));
+    errs.push(...page.errs); await page.context().close();
+
+    // 4. a folder that lacks only pictures the first screen does not try: the note comes with the first picture that fails, and stays
+    const spare = CASES.filter(x => x.c.pre.length <= 3).slice(0, 3), inD = new Set(tried.concat(spare.flatMap(x => x.c.pre.map(f => path.basename(f)))));
+    const lacking = CASES.filter(x => !inD.has(path.basename(x.c.pre[0]))).slice(0, 6);
+    page = await open(browser, fileUrl(path.join(folder(tmp, 'one part short', [...inD]), 'quiz.html')), DESK, spare.concat(lacking));
+    await page.waitForSelector('#vSetup:not(.hidden)'); await page.waitForTimeout(2000);
+    shown = !(await noteOf(page)) && await openCase(page, spare) && await viewerOf(page);
+    ok(shown && !shown.err && !(await noteOf(page)), 'a folder that has every picture the first screen tries: no note there, none on a picture that loads');
+    shown = (await openCase(page, lacking)) && await viewerOf(page);
+    const late = await noteOf(page);
+    ok(shown && shown.err && /^A picture of a case did not load: pictures are missing from the img folder beside this page, or a file is damaged\. /.test(late) && /unpack every one of them into the same folder/.test(late) && /Then reload this page\./.test(late),
+      'the first picture that fails in the viewer brings the note (' + late.slice(0, 80) + '...)');
+    ok(/Do not start or continue the weekly challenge until the folder is complete\./.test(late), 'that note too says to leave the weekly challenge until the folder is complete');
+    await page.click('#btnHome');
+    ok(late && await noteOf(page) === late, 'the note stays when the case is left');
+    errs.push(...page.errs); await page.context().close();
+
+    // 5. a phone screen: the teaching pictures are pointed to after the answer, and the results tables stay inside the screen
+    const many = CASES.filter(x => x.post.length >= 4 && x.c.pre.length >= 4).slice(0, 6);                 // the teaching thumbnails start outside the strip and can fill it
+    const zero = CASES.filter(x => !x.post.length).slice(0, 6), single = CASES.filter(x => x.post.length === 1).slice(0, 6);
+    page = await open(browser, fileUrl(path.join(whole, 'quiz.html')), PHONE, many.concat(zero, single));
+    await page.waitForSelector('#vSetup:not(.hidden)');
+    let x = await openCase(page, many);
+    ok(x && await answerWrong(page), 'phone: a case with several teaching pictures answered through to the reveal' + (x ? ' (' + x.c.id + ', ' + x.c.pre.length + ' pictures before)' : ''));
+    const n = x ? x.post.length : 0;
+    let text = await noteAfter(page);
+    ok(text === n + ' teaching pictures were added to the pictures of this case. Show them', 'phone: the reveal says that ' + n + ' teaching pictures were added: "' + text + '"');
+    const before = await layout(page);
+    if (await vis(page, '#toPost')) { await page.click('#toPost'); await page.waitForTimeout(1200); }
+    const st = await layout(page);
+    ok(before.top < -200 && Math.abs(st.top) <= 2 && st.teaching && x && st.on === x.c.pre.length, `phone: the link brings the viewer back to the top of the screen (from ${before.top} px) on the first teaching picture ` + JSON.stringify({ top: st.top, on: st.on }));
+    ok(st.href === before.href && st.y > 0, 'phone: the link leaves the address alone and the page does not jump to its top ' + JSON.stringify({ same: st.href === before.href, y: st.y }));
+    ok(!before.firstTeachingInStrip && st.onInStrip, 'phone: the strip of thumbnails is moved to the teaching picture that is shown ' + JSON.stringify({ before: before.firstTeachingInStrip, after: st.onInStrip }));
+    x = await openCase(page, zero);
+    ok(x && await answerWrong(page) && !(await vis(page, '#postNote')), 'phone: a case without teaching pictures after one with some: no note' + (x ? ' (' + x.c.id + ')' : '') + ' "' + await noteAfter(page) + '"');
+    x = await openCase(page, single);
+    text = x && await answerWrong(page) ? await noteAfter(page) : '';
+    ok(text === '1 teaching picture was added to the pictures of this case. Show it', 'phone: one teaching picture is announced in the singular' + (x ? ' (' + x.c.id + ')' : '') + ': "' + text + '"');
+    await page.click('#btnStats'); await page.waitForSelector('#statsMissed table');
+    const res = await page.evaluate(() => {
+      const box = id => { const b = document.querySelector(id), t = b.querySelector('table'); return { scroll: getComputedStyle(b).overflowX, table: t ? t.offsetWidth : 0, box: b.clientWidth }; };
+      return { page: document.documentElement.scrollWidth, screen: window.innerWidth, byCategory: box('#statsCat'), dropped: box('#statsMissed') };
     });
-    ok(wide.page <= wide.screen + 1 && wide.tableScrollsInside, 'phone: a wide results table scrolls inside its card, not the page ' + JSON.stringify(wide));
-    await phone.close();
+    ok(res.page <= res.screen + 1 && [res.byCategory, res.dropped].every(b => b.table > b.box && b.scroll === 'auto'), 'phone: results tables wider than the screen scroll inside their cards, not the page ' + JSON.stringify(res));
+    errs.push(...page.errs); await page.context().close();
+
+    // 6. a folder without cases.js: the page says which file is missing and what to do
+    page = await open(browser, fileUrl(path.join(folder(tmp, 'no data', [], false), 'quiz.html')), DESK);
+    await page.waitForSelector('#noData:not(.hidden)', { timeout: 5000 }).catch(() => {});
+    text = (await vis(page, '#noData')) ? (await page.locator('#noData').innerText()).replace(/\s+/g, ' ') : '';
+    ok(/No case data found/.test(text) && /The file cases\.js belongs in the same folder as this page and is missing or empty\./.test(text) && /unpack it again, every part into the same folder, and reload/.test(text)
+      && !(await vis(page, '#vSetup')) && !(await noteOf(page)), 'a folder without cases.js: the page names the file and says to unpack again; no setup screen, no note about pictures');
+    errs.push(...page.errs); await page.context().close();
+    ok(!errs.length, 'no script error on any of the pages' + (errs.length ? ': ' + errs[0] : ''));
   } finally {
     await browser.close();
+    if (srv) { srv.close(); if (srv.closeAllConnections) srv.closeAllConnections(); }
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   console.log(`${checks} checks, ${fails} failed`);

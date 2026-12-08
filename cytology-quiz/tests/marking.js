@@ -38,6 +38,20 @@ const RULES = [
   // a term of its own does not stand for a longer word that names another thing (thyroid / thyroiditis)
   ['euroc-1664-03', 'anaplastic thyroid carcinoma', 'none', false], ['euroc-1664-03', 'papillary thyroid carcinoma', 'none', false], ['psatlas-0310', 'thyroid lymphoma', 'none', false],
   ['euroc-1664-03', 'Hashimoto thyroiditis', 'full', false], ['euroc-1664-03', 'thyroiditis', 'partial', false], ['psatlas-0310', 'thyroidit', 'partial', false],
+  // ... whether or not the typed word is in any key (lipoblast / lipoblastoma), nor the English adjective for the Latin name, nor the "o" of a compound
+  ['euroc-2374-01', 'liposarcoma (lipoblasts present)', 'none', false], ['cj-15-20', 'reactive osteoblasts', 'none', false], ['euroc-1695-01', 'papillary cystadenoma lymphoma', 'none', false],
+  ['bwisc-0263', 'carcinoma and sarcoma', 'partial', false], ['basel-urine-51', 'follicular lymphoma', 'none', false], ['basel-urine-51', 'follicular cystitis', 'full', false],
+  ['pscotm-2026-04', 'intestinal metaplasia', 'none', false], ['pscotm-2026-04', 'G. duodenalis', 'full', false], ['basel-urine-08', 'adenoid cystic carcinoma', 'none', false],
+  ['cj-19-26', 'solid pseudo-papillary neoplasm', 'none', false], ['psatlas-0271', 'benign lympho-epithelial cyst', 'none', false], ['jhu-43', 'hepato-blastoma', 'none', false], ['jhu-43', 'hepatom', 'full', false],
+  // a compound typed in two parts is read as one word
+  ['jhu-43', 'hepato-cellular carcinoma', 'full', false], ['cj-19-26', 'pseudo cyst', 'full', false], ['bcc-ng15', 'low-grade muco-epidermoid carcinoma', 'full', false],
+  ['bwisc-0301', 'High-grade squamous intra-epithelial lesion', 'full', false], ['bwisc-0238', 'endocervical adeno-carcinoma', 'full', false],
+  // a word of its own is no misspelling of a key word (injection / infection)
+  ['cj-20-13', 'injection site reaction', 'none', false], ['jhu-52', 'osteoblastic giant cell tumor', 'none', false], ['lpath-0044', 'Torulopsis glabrata', 'none', false],
+  // the diagnosis in other words, where the key lists them
+  ['psatlas-0062', 'lymphocytic inflammation of the thyroid', 'full', false], ['psatlas-0062', 'papillary thyroid carcinoma with lymphocytic inflammation', 'none', false],
+  ['psatlas-0003', 'granulomatous inflammation of the thyroid', 'full', false], ['psatlas-0003', 'thyroid inflammation', 'partial', false], ['bcc-ng14', 'Schwann cell tumour', 'full', false],
+  ['lpath-0108', 'leishmaniosis', 'full', false], ['bwisc-0263', 'sarcoma-like carcinoma', 'full', false],
   // a denial that follows what it denies
   ['bwisc-0146', 'HSIL', 'full', false], ['bwisc-0146', 'HSIL unlikely', 'none', false], ['bwisc-0146', 'HSIL not identified', 'none', false], ['bwisc-0146', 'HSIL cannot be excluded', 'none', false],
   ['euroc-1917-02', 'small cell carcinoma ruled out', 'none', false], ['cj-03-13', 'T-cell lymphoma not identified', 'none', false], ['euroc-1751-01', 'Atypical cells, malignancy cannot be excluded', 'none', false],
