@@ -41,6 +41,9 @@ const RULES = [
   // ... within its part of the answer: a remark set off by a dash or a sentence stop leaves the diagnosis standing
   ['bwisc-0146', 'HSIL - invasion not identified', 'full', false], ['bcc-ng14', 'Schwannoma. Malignancy not identified.', 'full', false], ['cj-03-13', 'T-cell lymphoma (CD3+). Primary site not identified', 'full', false],
   ['euroc-1917-02', 'small cell carcinoma - necrosis not seen', 'full', false], ['bwisc-0146', 'HSIL - not identified', 'none', false], ['bwisc-0146', 'No dysplasia. HSIL.', 'full', false],
+  ['bwisc-0118', 'ASC-H. Invasion not identified.', 'full', false], ['bwisc-0146', 'CIN 3. Invasion not identified.', 'full', false],
+  // a statement of adequacy in front is no diagnosis
+  ['bwisc-0146', 'Satisfactory for evaluation. HSIL', 'full', false], ['bwisc-st04', 'Satisfactory for evaluation. High-grade squamous intraepithelial lesion (HSIL)', 'full', false],
   ['bwisc-0146', 'HSIL less likely than LSIL', 'none', false], ['bwisc-0146', 'LSIL less likely than HSIL', 'full', false],
   // "negative" denies as "negative for" and as the first word
   ['bwisc-0238', 'HPV-negative adenocarcinoma', 'full', false], ['cj-03-13', 'ALK-negative T-cell lymphoma', 'full', false], ['euroc-1751-01', 'Negative (for malignancy)', 'none', false],
@@ -50,8 +53,12 @@ const RULES = [
   ['bwisc-0146', 'low- and high-grade squamous intraepithelial lesion', 'none', true], ['bwisc-0134', 'low- and high-grade squamous intraepithelial lesion', 'full', false],
   ['bwisc-0146', 'CIN 1-3', 'none', true], ['bwisc-0134', 'CIN 1-3', 'full', false], ['bwisc-0146', 'CIN 2-3', 'full', false], ['bwisc-0146', 'mild to severe dysplasia', 'partial', true],
   ['basel-lung-11', 'small and non-small cell carcinoma', 'partial', true], ['euroc-1917-02', 'small and non-small cell carcinoma', 'full', false],
-  ['euroc-1702-01', 'acinic and mucoepidermoid carcinoma', 'partial', true], ['bwisc-0146', 'CIN 1 thru 3', 'none', true], ['jhu-39', 'low/high grade urothelial carcinoma', 'partial', true], ['bwisc-0146', 'NILM, HSIL', 'none', true],
+  ['bwisc-0146', 'CIN 1 thru 3', 'none', true], ['jhu-39', 'low/high grade urothelial carcinoma', 'partial', true], ['bwisc-0146', 'NILM, HSIL', 'none', true],
+  ['bcc-ng09', 'V. Suspicious for malignancy and Acinic cell carcinoma', 'partial', true],
+  // the wording a source itself uses for the case is marked on the key alone; a rival in front of the reference is not
+  ['euroc-1754-05', 'Non-Hodgkin lymphoma \u2014 Leukemic infiltration in CML', 'full', false], ['cj-14-28', 'Adenocarcinoma, large cell neuroendocrine carcinoma', 'none', true],
   // ... but one mixed finding, or a finding in front of the diagnosis, is not two answers
+  ['bwisc-0092', 'mucus and Endometrial cells in a woman 45 years of age or older (NILM)', 'full', false],
   ['euroc-1688-04', 'acute and chronic sialadenitis', 'full', false], ['euroc-1710-18', 'suppurative and granulomatous inflammation', 'full', false], ['iarcbr-case-AGK', 'necrosis and suspicious for malignancy', 'full', false],
   // a category in front: the record's own is skipped, another one is a different answer
   ['pscotm-2002-02', 'V. Suspicious for malignancy: Papillary thyroid carcinoma', 'full', false], ['pscotm-2002-02', 'VI. Malignant: Papillary thyroid carcinoma', 'full', false],
@@ -65,7 +72,8 @@ const RULES = [
   // a record that asks for its category: another category's wording, or the whole list of options, earns nothing
   ['euroc-1751-01', 'Malignant', 'full', false], ['euroc-1751-01', 'Suspicious for malignancy', 'none', false], ['euroc-1751-01', 'Benign, malignant', 'none', true],
   // ... and neither does the diagnosis under a hedge; a hedge about something else does no harm
-  ['euroc-1751-01', 'suspicious for adenocarcinoma', 'none', true], ['euroc-1751-01', 'Suspected malignancy', 'none', true], ['euroc-1751-01', 'Metastatic adenocarcinoma, suspicious for lung primary', 'full', false],
+  ['euroc-1751-01', 'suspicious for adenocarcinoma', 'none', true], ['euroc-1751-01', 'Suspected malignancy', 'none', true], ['euroc-1751-01', 'Suspicious: adenocarcinoma', 'none', true],
+  ['iarcbr-case-AEQ', 'Favor suspicious for malignancy', 'full', false], ['euroc-1751-01', 'Metastatic adenocarcinoma, suspicious for lung primary', 'full', false],
   ['iarc-cyt19004', 'Adenocarcinoma, suspicious for endometrial primary', 'full', false],
   ['euroc-1751-01', 'Nondiagnostic (ND), Negative for malignancy (NFM), Atypia of undetermined significance (AUS), Suspicious for malignancy (SFM), Malignant (MAL)', 'none', true],
   ['euroc-1718-05', 'Insufficient/inadequate, Benign, Atypical, Suspicious of malignancy, Malignant', 'none', true],

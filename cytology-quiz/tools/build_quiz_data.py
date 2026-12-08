@@ -772,6 +772,9 @@ LABELS = {
 LABELS["Bethesda (anal)"] = {k: LABELS["Bethesda (cervical)"][k] for k in ("Unsatisfactory for evaluation", "NILM", "ASC-US", "ASC-H", "LSIL", "HSIL", "Squamous cell carcinoma")}
 
 
+ADEQUACY = {"satisfactory", "adequate", "for", "evaluation", "interpretation", "specimen", "sample", "adequacy"}
+
+
 def label_rows():
     """{system: [{"f": alternatives, "cat": option}, ...]} for every option of every reporting system."""
     return {system: [{"f": LABELS[system][o], "cat": o} for o in opts] for system, opts in ORDER.items()}
@@ -790,8 +793,11 @@ def marking_tables(cases):
             sites[c["reporting_system"]].append(site)
         if c["dx_keys"]["f"] and c["key_sig"] not in seen:
             seen.add(c["key_sig"])
-            row = {"f": c["dx_keys"]["f"], "d": c["key_dx"], "cat": c.get("answer_category"), "x": c["cat_is_dx"]}
-            rows.setdefault(site, []).append({k: v for k, v in row.items() if v})
+            # a statement of adequacy is no diagnosis: as a rival it would hold "Satisfactory for evaluation. HSIL" against every case of the site
+            f = [alt for alt in c["dx_keys"]["f"] if not all(set(M.syn_of(syn)[0]) <= ADEQUACY for term in alt if not term.startswith("!") for syn in term.split("|"))]
+            row = {"f": f, "d": c["key_dx"], "cat": c.get("answer_category"), "x": c["cat_is_dx"]}
+            if f:
+                rows.setdefault(site, []).append({k: v for k, v in row.items() if v})
     for a, b in CAT_WORDING.items():                           # two systems worded alike share their sites: an anal Pap is marked against the cervical diagnoses too
         if a in sites and b in sites:
             sites[a] = sites[b] = sites[a] + [s for s in sites[b] if s not in sites[a]]
@@ -1126,6 +1132,12 @@ def selftest():
     assert [r["f"] for r in cx["rows"]] == [[["a"]], [["g"]]] and len(cx["labels"]) == 7 and cx["also"] == ["HSIL (AIN 3)", "Anal HSIL"], cx
     cx = marking_ctx({**rec, "answer_category": None})
     assert [r["f"] for r in cx["rows"]] == [[["a"]]] and cx["labels"] == [], cx
+    recs = [{"dx_keys": {"f": [["asch"], ["satisfactory for evaluation"]]}, "key_sig": "1", "key_dx": "Satisfactory for evaluation; ASC-H", "answer_category": "ASC-H", "cat_is_dx": True,
+             "organ_system": "Gynecologic", "reporting_system": "Bethesda (cervical)"},
+            {"dx_keys": {"f": [["hsil"]]}, "key_sig": "2", "key_dx": "HSIL", "answer_category": "HSIL", "cat_is_dx": True, "organ_system": "Anal", "reporting_system": "Bethesda (anal)"}]
+    t = marking_tables(recs)
+    assert t["sys"] == {"Bethesda (cervical)": ["Anal", "Gynecologic"], "Bethesda (anal)": ["Anal", "Gynecologic"]}, t["sys"]
+    assert t["rows"]["Gynecologic"][0]["f"] == [["asch"]], t["rows"]
     MARK.update(vocab=[], rows={}, sys={}, labels={})
     print("selftest", "FAILED" if bad else "ok")
     return 1 if bad else 0

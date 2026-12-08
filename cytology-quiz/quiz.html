@@ -384,7 +384,7 @@ function fold(s) {
   s = s.replace(/([0-9])[ \t\r\n]*[-~\u2010-\u2015\u2212][ \t\r\n]*(?=[0-9])/g, "$1 to ");   // "CIN 1-3": a range joins two answers
   s = s.replace(RANGE, "$1$2 to ");
   s = s.replace(/\([ \t\r\n]*(?=for[^a-z0-9])/g, " ");                                 // "Negative (for malignancy)" is read as "negative for malignancy"
-  s = s.replace(/([a-z0-9]{3}|[)\]%+])\.(?=[ \t\r\n]|$)/g, "$1 , ");                    // the end of a sentence separates like a comma ("T. vaginalis" stays whole)
+  s = s.replace(/([a-z0-9]{3}|[0-9]|-[a-z0-9]{1,2}|[)\]%+])\.(?=[ \t\r\n]|$)/g, "$1 , ");   // the end of a sentence separates like a comma ("CIN 3.", "ASC-H."; "T. vaginalis" stays whole)
   s = s.replace(/[ \t]+[-\u2010-\u2015\u2212]+[ \t]+|[\u2013-\u2015]|[|\r\n]+/g, " , "); // and so do a spaced dash, a long dash, a bar and a new line
   for (const [a, b] of SPELL) s = s.split(a).join(b);
   return s.replace(/(^|[^a-z0-9])oe(?=[sd])/g, "$1e");
@@ -497,17 +497,16 @@ function meets(toks, alts) {                                            // an al
   const every = toks.map(t => t[0]), pos = toks.filter(t => t[1]).map(t => t[0]);
   return alts.some(a => a.some(t => !t.startsWith("!")) && a.every(t => t.startsWith("!") || termHit(t, pos, every)));
 }
-const rowRead = new Map();                                              // a row's diagnosis -> as read
-function rowReading(d) { let v = rowRead.get(d); if (!v) rowRead.set(d, v = readAnswer(d)); return v; }
-/* Three lists from ctx: the rows that stand for a different diagnosis than this record's (not a kind of it, not its genus, not something the source's
-   own wording of the case names, not something within the category the record asks for); the labels of the record's own category; the other
-   categories of its reporting system. */
+const rowRead = [new Map(), new Map()];                                 // a row's diagnosis -> as read (first alternative; whole)
+function rowReading(d, whole) { const c = rowRead[whole ? 1 : 0]; let v = c.get(d); if (!v) c.set(d, v = readAnswer(d, whole)); return v; }
+/* Three lists from ctx: the rows that stand for a different diagnosis than this record's (not a kind of it, not its genus, not something within the
+   category the record asks for); the labels of the record's own category; the other categories of its reporting system. */
 function rivals(key, ctx) {
   const own = new Set([ctx.cat].concat(ctx.accept || []).filter(v => v != null)), kf = JSON.stringify(key.f || null), other = [], label = [];
-  const said = [readAnswer(ctx.d || "")].concat((ctx.also || []).filter(Boolean).map(rowReading));   // the reference diagnosis and the source's wordings of it
+  const said = [readAnswer(ctx.d || "")];
   for (const r of ctx.rows || []) {
     if (r.x && r.cat != null && own.has(r.cat)) label.push(r);
-    else if (!(JSON.stringify(r.f) === kf || (ctx.x && r.cat && r.cat === ctx.cat) || meets(rowReading(r.d || ""), key.f || []) || said.some(t => meets(t, r.f)))) other.push(r);
+    else if (!(JSON.stringify(r.f) === kf || (ctx.x && r.cat && r.cat === ctx.cat) || meets(rowReading(r.d || "", false), key.f || []) || said.some(t => meets(t, r.f)))) other.push(r);
   }
   const labels = ctx.labels || [], kin = said.concat([...own].sort().map(o => readAnswer(o)));   // a category the record's diagnosis or own category is a kind of is not another category
   return [other, label.concat(labels.filter(r => own.has(r.cat))), labels.filter(r => !own.has(r.cat) && !kin.some(t => meets(t, r.f)))];
@@ -524,6 +523,8 @@ function gradeTyped(answer, key, ctx, whole) {
   const [toks, joins, bounds] = readMarks(answer, whole), g = level(toks, key), n = toks.length;
   if (whole) return g === "full" || [...joins, ...bounds].some(j => level(toks.slice(j), key) === "full") ? "full" : g;
   if (g !== "full" || !ctx || n < 2) return g;
+  const said = readAnswer(answer, true), same = (a, t) => t.length > 0 && t.every((x, i) => i < a.length && a[i][0] === x[0] && a[i][1] === x[1]);
+  if ((ctx.also || []).filter(Boolean).some(t => same(said, rowReading(t, true)))) return g;   // the answer is the source's own wording of this case, whole: it is marked on the key alone
   const [other, label, cats] = rivals(key, ctx), lw = labelWords(ctx);
   const full = (t, rows) => rows.some(r => level(t, { f: r.f }) === "full");
   const loose = w => TIER.has(w) || FILL.has(w) || NUM.has(w);
@@ -540,10 +541,7 @@ function gradeTyped(answer, key, ctx, whole) {
   const dw = new Set(readAnswer(ctx.d || "").map(t => t[0]));
   for (let k = start + 1; k < n; k++) {                                 // does the answer open with a different diagnosis, and is it right without that opening?
     const seg = toks.slice(start, k), h = level(seg, key);
-    if (h === "full") {
-      if ([...joins].some(j => start < j && j < k)) break;              // two answers that share their noun: the test below decides
-      return "full";                                                    // the diagnosis named first is the right one
-    }
+    if (h === "full") return "full";                                    // the diagnosis named first is the right one
     if (joins.has(k) && TOGETHER.has(seg[seg.length - 1][0]) && TOGETHER.has(toks[k][0])) continue;   // "suppurative and granulomatous inflammation": one mixed finding, not two answers
     // only risk words so far: they are a different answer when they name another category of the system and are set off from the diagnosis
     const hit = plain(seg) && !ctx.x ? bounds.has(k) && full(seg, cats) && !full(seg, label) && !seg.every(x => dw.has(x[0]) || FILL.has(x[0]) || NUM.has(x[0])) : rival(seg);
@@ -554,17 +552,16 @@ function gradeTyped(answer, key, ctx, whole) {
     const chain = [j - 1, j];
     while (joins.has(chain[chain.length - 1] + 1)) chain.push(chain[chain.length - 1] + 1);
     if (chain.every(i => TOGETHER.has(toks[i][0]))) continue;           // "acute and chronic", "suppurative and granulomatous": one mixed finding
-    const later = chain.slice(1), first = toks.filter((t, i) => !later.includes(i)), h = level(first, key);
-    // the first reading must be another diagnosis because of the word before the join ("necrosis and suspicious for malignancy" is not "necrosis for malignancy")
-    if (h !== "full" && rival(first) && !rival(toks.filter((t, i) => !chain.includes(i))) && later.some(m => level(toks.filter((t, i) => i === m || !chain.includes(i)), key) === "full")) return h;
+    const later = chain.slice(1), first = toks.filter((t, i) => !later.includes(i)), h = level(first, key), before = toks[chain[0]][0];
+    // the first reading must be another diagnosis because of the word before the join ("necrosis and suspicious for malignancy" is not "necrosis for malignancy"), or that word is a category word
+    if (h !== "full" && rival(first) && (TIER.has(before) || lw.has(stem(before)) || !rival(toks.filter((t, i) => !chain.includes(i))))
+        && later.some(m => level(toks.filter((t, i) => i === m || !chain.includes(i)), key) === "full")) return h;
   }
   if (ctx.x) {
     if (wording(toks) && full(toks, cats) && !full(toks, label)) return level(toks, { p: key.p });   // the record asks for its category and the answer is worded as another one
-    const i = toks.findIndex(t => t[1] && HEDGES.has(t[0]));
-    if (i >= 0 && level(toks.slice(0, i), key) !== "full") {            // "suspicious for adenocarcinoma" on a record that asks for "malignant": the diagnosis stands under the hedge
-      const end = Math.min(n, ...[...bounds].filter(j => j > i));
-      if (level(toks.slice(0, i).concat(toks.slice(end)), key) !== "full" && level(toks.filter(t => !HEDGES.has(t[0])), key) === "full") return level(toks, { p: key.p });
-    }
+    const i = toks.findIndex(t => t[1] && HEDGES.has(t[0])), cat = String(ctx.cat || "").toLowerCase();
+    // "suspicious for adenocarcinoma", "Suspicious: adenocarcinoma" on a record that asks for "malignant": the diagnosis comes after the hedge
+    if (i >= 0 && level(toks.slice(0, i), key) !== "full" && level(toks.filter(t => !HEDGES.has(t[0])), key) === "full" && !cat.includes("suspic") && !cat.includes("suspect")) return level(toks, { p: key.p });
   }
   return g;
 }

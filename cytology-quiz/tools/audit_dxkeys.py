@@ -144,6 +144,9 @@ def parity():
         "II. Benign / VI. Malignant / IV. Follicular neoplasm", "II. Benign - VI. Malignant", "II. Benign | IV. Follicular neoplasm", "Benign. Malignant.", "low/high grade urothelial carcinoma", "w/ HSIL", "w/o atypia, HSIL",
         "acute and chronic sialadenitis", "suppurative and granulomatous inflammation", "necrosis and suspicious for malignancy", "acinic and mucoepidermoid carcinoma", "CIN 1\u22123", "CIN 1~3", "CIN 1 thru 3",
         "L\u200bSIL, HSIL", "adeno\u00adcarcinoma", "HSIL un\u200blikely", "NILM, reactive cellular changes associated with radiation", "Benign/negative for malignancy - pseudocyst",
+        "ASC-H. Invasion not identified.", "CIN 3. Invasion not identified.", "ASC-US. Lymphoma is unlikely.", "Candida sp. Invasion not identified.", "G3. Necrosis not seen.", "Satisfactory for evaluation. HSIL",
+        "Satisfactory for evaluation; ASC-H", "V. Suspicious for malignancy and acinic cell carcinoma", "Suspicious of malignancy to high-grade carcinoma", "mucus and endometrial cells", "blood and papillary thyroid carcinoma",
+        "Suspicious: adenocarcinoma", "Suspicious cells, metastatic adenocarcinoma", "Favor suspicious for malignancy", "Suspicious for malignancy, favor adenocarcinoma", "...", "\u2014",
         "\uff28\uff33\uff29\uff2c", "\uff2c\uff33\uff29\uff2c\uff0c HSIL", "\ufb01broadenoma", "HSIL\u00a0(CIN\u00a03)", "\u0130nvasive carcinoma", "stra\u00dfe \u03c3\u03c2 carcinoma", "ad\u00e9nocarcinome", "A\u0308denocarcinoma"]
     rnd, work = random.Random(5), []
     for c in cases[::4]:
@@ -153,7 +156,8 @@ def parity():
         extra = [f"{d}, {own}" for d in oth] + ([f"{own}, {oth[0]}", f"{oth[0]} {own}", f"{oth[0]} and {own}", f"{oth[0]} ({own})", f"{oth[0]}/{own}", f"{own} vs {oth[0]}", f"not {oth[0]} but {own}",
                                                  f"{own} & {oth[0]}", f"{oth[0]} to {own}"] if oth else [])
         extra += [f"{own} unlikely", f"{own} not identified", f"{own}, cannot be excluded", f"{own} - invasion not identified", f"{own}. Malignancy not identified.", f"negative or {own}", f"Negative - {own}",
-                  f"suspicious for {own}", f"necrosis and {own}"] + [t for t in ctx["also"]]
+                  f"suspicious for {own}", f"necrosis and {own}", f"Suspicious: {own}", f"Satisfactory for evaluation. {own}", f"mucus and {own}"]
+        extra += [t for t in ctx["also"]] + [t + ", see comment" for t in ctx["also"]] + ([f"{oth[0]}, {ctx['also'][0]}"] if oth and ctx["also"] else [])
         if c.get("answer_category"):
             extra += [f"{c['answer_category']}: {own}", f"{c['answer_category']} {own}"] + [f"{o}: {own}" for o in cat[:3]] + [f"{o}, {own}" for o in cat[3:5]] + cat[:2] + [", ".join(B.ORDER[c["reporting_system"]])]
         # rows and labels are named as the page finds them: by the site, and by the system of a record that has a category question
