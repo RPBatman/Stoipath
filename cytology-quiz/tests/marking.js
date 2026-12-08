@@ -49,9 +49,32 @@ const RULES = [
   // a word of its own is no misspelling of a key word (injection / infection)
   ['cj-20-13', 'injection site reaction', 'none', false], ['jhu-52', 'osteoblastic giant cell tumor', 'none', false], ['lpath-0044', 'Torulopsis glabrata', 'none', false],
   // the diagnosis in other words, where the key lists them
-  ['psatlas-0062', 'lymphocytic inflammation of the thyroid', 'full', false], ['psatlas-0062', 'papillary thyroid carcinoma with lymphocytic inflammation', 'none', false],
-  ['psatlas-0003', 'granulomatous inflammation of the thyroid', 'full', false], ['psatlas-0003', 'thyroid inflammation', 'partial', false], ['bcc-ng14', 'Schwann cell tumour', 'full', false],
-  ['lpath-0108', 'leishmaniosis', 'full', false], ['bwisc-0263', 'sarcoma-like carcinoma', 'full', false],
+  ['bcc-ng14', 'Schwann cell tumour', 'full', false], ['lpath-0108', 'leishmaniosis', 'full', false], ['bwisc-0263', 'sarcoma-like carcinoma', 'full', false],
+  ['pscotm-2024-12', 'Schwann cell tumour', 'full', false], ['euroc-2396-01', 'Schwann cell tumour', 'full', false], ['iac-cq11', 'Schwann cell tumour', 'full', false],
+  ['euroc-1707-07', 'Schwann cell tumour', 'full', false], ['euroc-1707-04', 'Schwann cell tumour', 'full', false], ['wmilan-01595', 'Schwann cell tumour', 'full', false],
+  ['pscotm-2011-06', 'Schwann cell tumour', 'partial', false], ['iac-cq11', 'malignant schwannoma', 'none', false], ['pscotm-2024-12', 'malignant Schwann cell tumour', 'none', false],
+  ['bcc-ng14', 'granular cell tumor (Schwann cell origin)', 'none', false], ['bcc-ng14', 'schwannoma, no malignant features', 'full', false],
+  ['iarcbr-case-AFH', 'sarcoma-like carcinoma', 'full', false], ['euroc-1957-06', 'Actinomyces-like organisms', 'full', false],
+  // thyroiditis described without its name is close, on the thyroiditis cases only: no tumour with such words, and no rival diagnosis on other thyroid cases
+  ['psatlas-0062', 'lymphocytic inflammation of the thyroid', 'partial', false], ['euroc-1670-02', 'lymphocytic inflammation of the thyroid', 'partial', false],
+  ['euroc-1664-03', 'chronic lymphocytic inflammation', 'partial', false], ['cj-16-20', 'autoimmune thyroid disease', 'partial', false],
+  ['psatlas-0003', 'granulomatous inflammation of the thyroid', 'partial', false], ['euroc-1663-01', 'granulomatous inflammation', 'partial', false], ['wmc-0112', 'subacute thyroid inflammation', 'partial', false],
+  ['psatlas-0003', 'thyroid inflammation', 'partial', false], ['psatlas-0003', 'giant cell granulomatous thyroiditis', 'full', false],
+  ['psatlas-0062', 'papillary thyroid carcinoma with lymphocytic inflammation', 'none', false], ['psatlas-0062', 'papillary thyroid cancer with lymphocytic inflammation', 'none', false],
+  ['psatlas-0062', 'thyroid: Graves disease with lymphocytic infiltrate', 'none', false], ['psatlas-0062', 'lymphocytic thyroid inflammation, no carcinoma', 'partial', false],
+  ['psatlas-0003', 'giant cell thyroid cancer, inflammatory background', 'none', false], ['psatlas-0177', 'Autoimmune thyroid disease (Graves disease)', 'full', false],
+  ['bcc-ng06', 'lymphocytic inflammation of the thyroid, papillary thyroid carcinoma', 'full', false], ['bcc-ng06', 'Thyroid, inflammatory background with lymphocytic infiltrate: papillary thyroid carcinoma', 'full', false],
+  ['euroc-s-thyroid-lp2contentbconth2img3', 'multinucleated giant cells', 'full', false], ['euroc-s-thyroid-lp2contentbconth2img3', 'giant cell carcinoma', 'none', false],
+  // a compound in two parts is marked as its one-word spelling is, not as its second half
+  ['cj-05-05', 'ganglioneuro-blastoma', 'none', false], ['cj-05-05', 'ganglio-neuroma', 'full', false], ['cj-14-14', 'myo-epithelioma', 'full', false],
+  ['bcc-ng05', 'adeno-squamous carcinoma', 'partial', false], ['bcc-ng05', 'adenosquamous carcinoma', 'partial', false], ['bcc-ng05', 'squamous cell carcinoma', 'full', false],
+  ['euroc-1703-09', 'myo-epithelial carcinoma', 'full', false], ['euroc-1703-02', 'myo-epithelial carcinoma', 'partial', false], ['euroc-1703-02', 'epithelial-myo-epithelial carcinoma', 'full', false],
+  ['cj-17-14', 'un-differentiated carcinoma', 'full', false], ['cj-19-26', 'solid pseudo-papillary neoplasm with cyst formation', 'none', false], ['cj-19-26', 'pseudo, cyst', 'none', false],
+  ['bcc-ng06', 'papillary microcarcinoma', 'full', false], ['bcc-ng06', 'papillary micro-carcinoma', 'full', false], ['bcc-ng06', 'micro-papillary carcinoma', 'partial', false],
+  // short forms people type; a real word beside the key word; English names against Latin exclusions
+  ['basel-lung-04', 'adenocarc', 'full', false], ['basel-lung-04', 'Adenocarc.', 'full', false], ['jhu-02', 'neuroendo tumour', 'full', false], ['cj-19-46', 'peritoneal carcinosis', 'none', false],
+  ['basel-urine-24', 'follicular cystitis', 'partial', false], ['basel-urine-24', 'chronic cystitis', 'full', false], ['wparis-st07', 'glandular cystitis', 'full', false],
+  ['usc-2856', 'metastatic squamous cell carcinoma, cystic', 'partial', false], ['usc-2856', 'squamous-lined cyst', 'full', false],
   // a denial that follows what it denies
   ['bwisc-0146', 'HSIL', 'full', false], ['bwisc-0146', 'HSIL unlikely', 'none', false], ['bwisc-0146', 'HSIL not identified', 'none', false], ['bwisc-0146', 'HSIL cannot be excluded', 'none', false],
   ['euroc-1917-02', 'small cell carcinoma ruled out', 'none', false], ['cj-03-13', 'T-cell lymphoma not identified', 'none', false], ['euroc-1751-01', 'Atypical cells, malignancy cannot be excluded', 'none', false],

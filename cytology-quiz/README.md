@@ -86,23 +86,31 @@ How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same c
   "HPV-negative squamous cell carcinoma" is a carcinoma.
 - **Spelling**: case, accents, plurals, full-width letters and British or American spelling do not matter. One slip is
   forgiven in words of 7 letters or more (two from 14), but never when what was typed is itself a term of the
-  collection, or one of fifteen listed words that lie one letter from a key word: "adenoma" is not read as
+  collection, or one of sixteen listed words that would pass as a slip of a key word: "adenoma" is not read as
   "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as "unsatisfactory", "typical" not as "atypical",
   "injection" not as "infection".
-- **Words cut short and compounds**: a word cut short stands for the key word when at least six letters and six tenths
-  of it are there ("granuloma" for "granulomatous", "thyroidit" for "thyroiditis"), with three exceptions. A word that
-  stops in front of an ending that names another thing (-itis, -oma, -oid, -osum) is that other thing: "thyroid" is
-  not "thyroiditis", "lipoblasts" are not a "lipoblastoma", "sarcoma" is not "sarcomatoid". An English adjective is
-  not the Latin name beside it: "intestinal metaplasia" is not Giardia intestinalis, "follicular lymphoma" is not
-  cystitis follicularis. And the first part of a compound is not the diagnosis: "lympho-epithelial cyst" is no
-  lymphoma. A compound typed in two parts is read as one word as well: "muco-epidermoid", "adeno carcinoma",
-  "intra-epithelial".
+- **Compounds**: a compound typed in two parts is one word. A combining form from a list of 68 ("adeno", "pseudo",
+  "lympho", "intra", "micro" ...) is joined to the word that follows it after a hyphen or a space, and "un-", "bi-",
+  "pre-", "sub-" after a hyphen. So "adeno-carcinoma", "muco epidermoid" and "intra-epithelial" are read as their
+  one-word spellings, and a compound is not marked as its second half: "adeno-squamous carcinoma" is no squamous
+  carcinoma, "intra-ductal" is not "ductal", "lympho-epithelial cyst" is no lymphoma. Forms that name a second site
+  beside the first ("tubo-ovarian", "gastro-intestinal") are not on the list: there each half counts.
+- **Words cut short**: a word cut short stands for the key word when at least six letters and six tenths of it are
+  there ("granuloma" for "granulomatous", "thyroidit" for "thyroiditis", "adenocarc." for "adenocarcinoma"). Not
+  accepted: a word that stops exactly in front of an ending that names something else (-itis, -oma, -oid, -osum:
+  "thyroid" is not "thyroiditis", "lipoblasts" are not a "lipoblastoma"; "liposarc" and "adenocarcin" are let
+  through), a word that has such an ending itself ("sarcoma" is not "sarcomatoid"), an English adjective for the
+  Latin name beside it ("intestinal metaplasia" is not Giardia intestinalis, "follicular lymphoma" is not cystitis
+  follicularis), and a combining form on its own ("lympho", "carcino").
 
-  Against the version before, these rules and 18 edited keys move 187 of 2.0 million gradings (913 distinct keys
-  against all 2,168 reference wordings): 173 lose credit they should not have had (76 diagnoses with the word
-  "follicular" earned full credit on the one case of cystitis follicularis) and 14 gain it ("High-grade squamous
-  intra-epithelial lesion" was not recognised as HSIL). No case's own reference wording changes. Of 2,298 reference
-  diagnoses rewritten with a hyphen or a space inside a compound, 880 were marked down before and 16 are now.
+  Against the version before, these rules and 41 edited keys move 294 of 2.9 million gradings (every one of the 1,339
+  keys against all 2,168 reference wordings; the rules account for nearly all of them, since few reference wordings
+  use the synonyms the keys gained): 257 lose credit they should not have had (76 diagnoses with the word "follicular"
+  earned full credit on the one case of cystitis follicularis; "Warthin tumor (cystadeno-lymphoma)" earned credit on 56
+  lymphoma keys) and 37 gain it ("High-grade squamous intra-epithelial lesion" was not recognised as HSIL). No case's
+  own reference wording changes its mark. Of 3,586 reference diagnoses rewritten with a hyphen or a space after a
+  combining form, 1,048 on 509 cases were marked down before; 50 on 41 cases still are, all of them splits nobody
+  types ("pre gnancy") or a short prefix followed by a space ("un satisfactory").
 
 Measured on the 3,066 keyed cases (1,339 distinct answer keys):
 
@@ -129,12 +137,20 @@ The marking is a set of rules over answer keys, not a reader, and it errs on unu
   needs that noun ("acinic and mucoepidermoid carcinoma" passes on a mucoepidermoid case).
 - "close" means what the key's own partial alternatives say, usually the right class of lesion: "non-small cell
   carcinoma" is close on a small cell carcinoma, "non-Hodgkin lymphoma" on a Hodgkin lymphoma;
-- an abbreviation is accepted only where the key lists it: "ca" for carcinoma in 256 of the 636 keys that name a
-  carcinoma, and "high-grade TCC" or "HL" are refused.
-- a word of its own that lies one letter from a key word is told apart only when it is a term of the collection or on
-  the list of fifteen; another real word of that kind is still read as a slip of the key word;
-- "myo-epithelial carcinoma" typed with a hyphen is only close on the 8 cases whose key must tell it from
-  epithelial-myoepithelial carcinoma (the 16 forms counted above).
+- an abbreviation is accepted only where the key lists it: "ca" for carcinoma in 250 of the 484 keys that accept a
+  wording with "carcinoma", and "high-grade TCC" or "HL" are refused;
+- a word of its own that would pass as a slip of a key word is told apart only when it is a term of the collection or
+  on the list of sixteen; another real word of that kind is still read as the key word ("brachial cyst" on a branchial
+  cyst);
+- a diagnosis described without its name is close at best, and only where the key provides for it: "lymphocytic
+  inflammation of the thyroid" and "granulomatous inflammation" are close on the 52 thyroiditis cases (not full, so
+  that such a description in front of another diagnosis is not taken for a different answer on the other 362 thyroid
+  cases);
+- a synonym of several words is matched word by word, in any order: "sarcoma like" on the two sarcomatoid carcinoma
+  cases also accepts "basal-like carcinoma and sarcoma";
+- a compound whose first part is not on the list of combining forms is read as two words ("cyst-adenoma" earns what
+  "adenoma" earns), and a short form cut exactly in front of -oma, -itis or -oid is refused even where people use it
+  ("hamart.", "mesotheli.").
 
 In practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot.
 
@@ -142,8 +158,8 @@ In practice mode an answer the page refuses can be marked by hand; in the weekly
 
 Each ISO week the page picks the same 20 cases for everyone who opens the same build (fewer in a small collection).
 One attempt per case, the clock of a case starts when it first opens, nothing is self-marked, and the source of a
-case is not shown until it has been answered. The week's cases stay out of practice sets and cannot be opened from the
-results page until you have done them. A case answered in one tab is not offered again in another: a second tab that
+case is not shown until it has been answered. The week's cases stay out of practice sets and cannot be opened from "My
+performance" until you have done them. A case answered in one tab is not offered again in another: a second tab that
 had it open says so, and its next case (and that case's clock) opens only when you click Continue there. Once you have begun,
 your set stays the same for the week even if the collection is rebuilt, and the result of an earlier week can still be
 shown from the challenge card.
@@ -200,17 +216,32 @@ python3 -I tools/package_bundle.py out --sources wisc_paris,wisc_milan   # a sub
 python3 -I tools/package_bundle.py --max-px 1600 --zip   # a lighter copy for a team drive (needs Pillow)
 ```
 
-`--max-px N` makes every picture a JPEG of at most N pixels on its long side (values below 400 are refused, and so is
-a machine without Pillow or a picture Pillow cannot read, before anything of an earlier run is removed). A JPEG that
-already fits is copied as it is. The others are re-encoded so that they look as the original does in a browser: the
-colour profile is kept, print (CMYK) colours are taken through their profile, a PNG that states its gamma and primaries
-without a profile is converted the way browsers convert it (319 pictures), a picture is turned as its EXIF block says,
-and anything drawn on transparency is put on white (seven teaching pictures carry dark caption text there). With 1600
-the collection is 1.2 GB instead of 2.8 GB (5,688 pictures, 1,217 of them re-encoded); the zoom then stops at 1600
-pixels for those. Every re-encoded picture was compared with its original, and a sample of 50 in Chromium. Not changed:
-104 CMYK JPEGs without a profile (Bethesda cervical atlas and PSC thyroid atlas) fit and are copied; browsers do not
-agree on how to show such a picture, in the full build either, and only Chromium was tried. The full-size build is the
-reference.
+`--max-px N` makes every picture a JPEG of at most N pixels on its long side. Refused before anything of an earlier
+run is removed: a value below 400, a machine without Pillow, and a picture that cannot be read at all (every picture
+is decoded in full first, which adds about a minute). A picture that is damaged or cut short does not stop the run: it
+is kept as far as it can be read and named in a warning, with a count in the last line. A JPEG that already fits is
+copied as it is, and so is an MPO (a JPEG with further pictures behind the first). The others are re-encoded so that
+they look as the original does in Chromium:
+
+- the colour profile is kept, and print (CMYK) colours are taken through their profile;
+- a PNG that states its gamma and sRGB primaries without a profile is converted the way the browser converts it (319
+  pictures); so is a PNG with a gamma alone, unless the value is within 5% of 1/2.2, where the browser shows it as
+  stored, and a grey PNG whatever its primaries. A colour PNG with other primaries, and a PNG with a cICP chunk, are
+  kept as stored with a warning (none in the collection);
+- a JPEG or PNG is turned when its orientation is stored the way the browser accepts (one SHORT, 1 to 8), an AVIF by
+  its own turn; WebP and an orientation that stands only in XMP are not followed;
+- anything drawn on transparency is put on white (seven teaching pictures carry dark caption text there), and so is
+  the colour key of a 16-bit grey PNG. A picture with transparency and a colour profile is flattened first and keeps
+  the profile, so half-transparent areas can differ from the browser (the three such pictures compare well).
+
+With 1600 the collection is 1.2 GB instead of 2.8 GB (5,688 pictures, 1,217 of them re-encoded); the zoom then stops at
+1600 pixels for those. Every re-encoded picture was compared with its original, and a sample of 50 in Chromium; the
+rules for gamma, orientation and 16-bit grey were measured on made-up pictures in Chromium 158 only. Not changed: 104
+CMYK JPEGs without a profile (Bethesda cervical atlas and PSC thyroid atlas) fit and are copied; browsers do not agree
+on how to show such a picture, in the full build either. The full-size build is the reference.
+
+`--sources` with a key that no case and no link-only case carries is refused before anything is removed, with the list
+of keys, and so is a selection that leaves nothing.
 
 Every bundle carries a `README.txt` for the person who receives only the folder: how to open it, that all parts of a
 split download go into one folder, where results are kept, and the terms of use.
@@ -245,7 +276,11 @@ department; the folder is static and needs nothing on the server.
 earlier output of the same tool (it carries a `.quiz_output` marker). Any other folder is refused before anything is
 changed: the project folder, its parents, its `data/`, `img/`, `tools/`, `audit/`, `tests/` and `docs/`, hidden folders
 such as `.cache/`, and the output of another of these tools. A run that is interrupted leaves a folder the same tool
-accepts again. The zip holds exactly the files of that run.
+accepts again. The zip holds exactly the files of that run; it is written as `<out>.zip.part` and takes its name only
+when complete, so a zip under its name is always whole (a part file left by a killed run is replaced by the next run
+with `--zip`). `package_bundle` also refuses, before anything is removed, an earlier output whose `README.txt` is not
+its own, a part file that is not its own, and an output folder, `img/` folder or zip that cannot be written. Any other
+file error ends the run with one line and exit 1; the output is then incomplete and the next run starts it again.
 
 The record format is defined in [SCHEMA.md](SCHEMA.md).
 
@@ -283,6 +318,7 @@ python3 -I tools/dxmatch.py                                      # the marking r
 python3 -I tools/build_quiz_data.py --selftest
 python3 -I tests/build_noaudit.py /tmp/noaudit && node tests/noaudit.js /tmp/noaudit   # the page on a build without the audit
 python3 -I tests/tools_safety.py                                       # make_demo / package_bundle / build_noaudit never delete or overwrite what they did not make
+                                                                       # and what --max-px makes of pictures made up in the test (skipped without Pillow)
 ```
 
 The tests need Node with Playwright and a built `cases.js`.

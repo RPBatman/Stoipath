@@ -251,7 +251,7 @@ const META = window.QUIZ_META || {};
 const CASES = (window.CASES || []).filter(c => c.pre && c.pre.length);
 const byId = Object.fromEntries(CASES.map(c => [c.id, c]));
 const OPTIONS = META.options || {};                                   // reporting system -> its categories, in order
-const LS = "cytoquiz.attempts.v1", LSC = "cytoquiz.challenge.v2", LSN = "cytoquiz.name.v1";
+const LS = "cytoquiz.attempts.v1", LSC = "cytoquiz.challenge.v2", LSN = "cytoquiz.name.v1", LSP = "cytoquiz.lostpics.v1";
 const P_TYPED = 3, P_CLOSE = 2, P_OPTION = 1, CH_N = 20;
 const LET = "ABCDEFGHIJKLMNOP";
 const $ = s => document.querySelector(s);
@@ -377,10 +377,19 @@ const RANGE = new RegExp("(^|[^a-z0-9])(" + ROMAN + ")[ \\t\\r\\n]*[-~\\u2010-\\
 const ROMAN_ONLY = new RegExp("^" + ROMAN + "$"), NUMBER = new RegExp("^(?:" + ROMAN + "|[0-9]+)$");
 const VOCAB = new Set();                                                                // stems of the words of all answer keys
 const stem = w => w.length > 4 && w.endsWith("s") && !/(ss|is|us)$/.test(w) ? w.slice(0, -1) : w;
-// words of their own that lie one slip from a word of the answer keys without being in a key themselves (injection / infection)
+// words of their own that would pass as a misspelt word of the answer keys without being in a key themselves (injection / infection)
 const REAL = ["injection", "osteoblast", "osteoblastic", "torulopsis", "paranasal", "desmoid", "chordoid", "structure", "strumal", "gastrin", "microcytic", "endocervicosis",
-              "hematic", "lipidic", "premenopausal"];
+              "hematic", "lipidic", "premenopausal", "carcinosis"];
 function setVocab(ws) { VOCAB.clear(); for (const w of ws) VOCAB.add(stem(w)); for (const w of REAL) VOCAB.add(stem(w)); }
+// Combining forms that change what the next word names ("adeno-squamous" is no squamous carcinoma). With the word they are joined to by a hyphen or a space they are
+// one word, and alone they are no key word cut short. Forms that name a second site beside the first ("tubo-ovarian") are not listed: there each half counts.
+const COMB = ["adeno", "adenomyo", "angio", "angiomyo", "carcino", "chondro", "cholangio", "chorio", "cysto", "cystadeno", "dermato", "endo", "esthesio", "fibro", "fibroadeno", "ganglio",
+              "granulo", "hemangio", "hemato", "hepato", "histio", "immuno", "lacto", "leiomyo", "lipo", "lympho", "lymphangio", "medullo", "melano", "meso", "muco", "myelo", "myo", "myxo",
+              "nephro", "neuro", "neurofibro", "oligo", "onco", "osteo", "papillo", "pilo", "pneumo", "pseudo", "rhabdo", "rhabdomyo", "sarco", "sialo", "terato", "thymo", "thyro",
+              "tricho", "uro", "xantho", "intra", "inter", "extra", "peri", "para", "micro", "macro", "hyper", "hypo", "multi", "poly", "pauci", "supra", "infra"];
+const COMBSET = new Set(COMB);
+const COMB_RE = new RegExp("(^|[^a-z0-9])(" + COMB.join("|") + ")(?:[-\\u2010\\u2011]|[ \\t]+)(?!(?:and|or|not|nor|with|the|for|plus|than|but|versus|nos|type|like|cell|cells)(?![a-z0-9]))(?=[a-z]{3})", "g");
+const PREFIX_RE = /(^|[^a-z0-9])(un|bi|pre|sub)[-\u2010\u2011](?=[a-z]{3})/g;   // these join only with a hyphen: "un-differentiated", "pre-malignant"
 function fold(s) {
   s = String(s).toLowerCase().normalize("NFKD");                                       // NFKD: full-width letters and ligatures become plain letters
   s = s.replace(/[\u0300-\u036f\u00ad\u200b-\u200d\u2060\ufeff]/g, "");                // accents; soft hyphens and zero-width characters, which a pasted text may carry inside a word
@@ -393,7 +402,11 @@ function fold(s) {
   s = s.replace(/([a-z0-9]{3}|[0-9]|-[a-z0-9]{1,2}|[)\]%+])\.(?=[ \t\r\n]|$)/g, "$1 , ");   // the end of a sentence separates like a comma ("CIN 3.", "ASC-H."; "T. vaginalis" stays whole)
   s = s.replace(/[ \t]+[-\u2010-\u2015\u2212]+[ \t]+|[\u2013-\u2015]|[|\r\n]+/g, " , "); // and so do a spaced dash, a long dash, a bar and a new line
   for (const [a, b] of SPELL) s = s.split(a).join(b);
-  return s.replace(/(^|[^a-z0-9])oe(?=[sd])/g, "$1e");
+  s = s.replace(/(^|[^a-z0-9])oe(?=[sd])/g, "$1e");
+  s = s.replace(/(^|[^a-z0-9])can[ \t]+not(?![a-z0-9])/g, "$1cannot");
+  s = s.replace(/(^|[^a-z0-9])de[-\u2010\u2011](?=differentiat)/g, "$1de");
+  for (let i = 0; i < 3; i++) s = s.replace(COMB_RE, "$1$2");            // "adeno-myo-epithelioma": a compound of several parts
+  return s.replace(PREFIX_RE, "$1$2");
 }
 function words(s) {
   const t = s.replace(/[^a-z0-9]+/g, " ").split(" ").filter(Boolean), out = [];
@@ -476,21 +489,24 @@ function slip(t, x) {                                                   // is th
 }
 const OTHER_THING = ["itis", "oma", "oid", "osum"];                    // endings that make another diagnosis of a word: thyroid/thyroiditis, lipoblast/lipoblastoma
 const LATIN = [["al", "is"], ["ar", "is"], ["ic", "a"]];               // the English adjective is not the Latin name: intestinal/intestinalis, cystic/cystica
-function shortFor(t, x) {                                               // is the typed word t the key word x cut short (thyroidit for thyroiditis)?
+function shortFor(t, x) {                                               // is the typed word t the key word x cut short (thyroidit for thyroiditis, adenocarc for adenocarcinoma)?
   if (!(t.length >= 6 && x.startsWith(t) && t.length >= 0.6 * x.length)) return false;
-  if (OTHER_THING.some(e => x.endsWith(e) && x.length - t.length >= e.length)) return false;   // not when it stops in front of an ending that names something else
+  const rest = x.slice(t.length);
+  for (const e of OTHER_THING) {
+    if (!x.endsWith(e) || rest.length < e.length) continue;
+    if (rest.length === e.length && !(e === "oma" && /(sarcoma|carcinoma)$/.test(x))) return false;   // not when it stops exactly in front of an ending that names something else ("liposarc", "adenocarcin" are let through)
+    if (rest.length > e.length && OTHER_THING.some(f => t.endsWith(f))) return false;                   // nor when it is itself such a word: sarcoma/sarcomatoid
+  }
+  if (t.endsWith("o") && (rest === "ma" || rest === "id")) return false;                              // "ganglioneuro", "carcino": the first part of a compound
   return !LATIN.some(([a, b]) => t.endsWith(a) && x === t + b);
 }
 function wordHit(x, toks) {
   x = stem(x);
-  return toks.some((raw, i) => {
+  return toks.some(raw => {
     const t = stem(raw);
-    if (t === x || slip(t, x) || (!raw.endsWith("o") && shortFor(t, x))) return true;      // "lympho", "pseudo", "hepato" begin a compound; they are no key word cut short
-    if (i + 1 < toks.length && raw.length >= 3 && toks[i + 1].length >= 3 && x.startsWith(raw)) {   // a compound typed in two parts: "muco-epidermoid", "adeno carcinoma"
-      const both = stem(raw + toks[i + 1]);
-      return both === x || slip(both, x);
-    }
-    return false;
+    if (t === x) return true;
+    if (COMBSET.has(t)) return false;                                   // "lympho", "pseudo", "hepato" alone are no key word cut short or misspelt
+    return shortFor(t, x) || (slip(t, x) && !(t.endsWith("o") && x.startsWith(t)));
   });
 }
 const synWords = new Map();                                             // synonym -> [its words, does it contain a denial word]
@@ -732,24 +748,30 @@ function start() {
 
 /* ---------- viewer ---------- */
 const LOCAL = location.protocol === "file:";                            // opened from a folder: a picture that fails is a file that is missing or damaged
-// The note about an incomplete folder: what was found, then what to do. Once shown it stays until the page is reloaded.
+// The note about an incomplete folder: what was found, then what to do. Once shown it stays; after a reload it depends on the pictures tried then.
 function noPics(found) {
   $("#noPics").textContent = found + " If the collection came as several zip files, unpack every one of them into the same folder. If the folder is synced from a shared drive, wait until the sync has finished. Then reload this page." +
     (chOn ? " Do not start or continue the weekly challenge until the folder is complete." : "");
   $("#noPics").classList.remove("hidden");
 }
+// Pictures that failed in the viewer are remembered (names of the build's own kind only) and tried again at the next start: the note returns until they load.
+const lostPics = () => { const v = storageOK ? load(LSP, []) : []; return Array.isArray(v) ? v.filter(f => typeof f === "string" && /^img\/[0-9a-f]{8,40}\.[a-z0-9]{2,5}$/.test(f)).slice(0, 40) : []; };
+function keepLost(v) { if (!storageOK) return; try { if (v.length) localStorage.setItem(LSP, JSON.stringify(v)); else localStorage.removeItem(LSP); } catch (e) {} }
 // A folder unpacked or synced only in part looks complete until a picture is asked for: test a few across the whole set at the start.
 // Twelve cannot find every gap: the viewer shows the note too, the first time a picture of a case fails.
 function checkPictures() {
-  const all = [...new Set(CASES.flatMap(c => c.pre || []))].sort(), n = Math.min(12, all.length);
+  const all = [...new Set(CASES.flatMap(c => c.pre || []))].sort(), n = Math.min(12, all.length), before = lostPics(), still = [];
+  const tries = [...new Set(Array.from({ length: n }, (_, i) => all[Math.floor((i + 0.5) * all.length / n)]).concat(before))];
   let done = 0, lost = 0;
-  for (let i = 0; i < n; i++) {
+  for (const src of tries) {
     const t = new Image();
     t.onload = t.onerror = e => {
-      lost += e.type === "error";
-      if (++done === n && lost) noPics(`Pictures are missing from the img folder beside this page (${lost} of ${n} tried did not load).`);
+      if (e.type === "error") { lost++; if (before.includes(src)) still.push(src); }
+      if (++done < tries.length) return;
+      keepLost(still);
+      if (lost) noPics(`Pictures are missing from the img folder beside this page (${lost} of ${tries.length} tried did not load).`);
     };
-    t.src = all[Math.floor((i + 0.5) * all.length / n)];
+    t.src = src;
   }
 }
 const V = { s:1, x:0, y:0, fit:true, w:0, h:0 };
@@ -762,7 +784,10 @@ img.addEventListener("error", () => {
   if (!img.getAttribute("src")) return;
   img.style.visibility = "hidden"; $("#vinfo").textContent = ""; $("#vErr").classList.remove("hidden");   // not a black box with the last picture's size
   $("#vErrWhy").textContent = LOCAL ? " Its file is missing from the img folder beside this page, or is damaged." : "";
-  if (LOCAL && $("#noPics").classList.contains("hidden")) noPics("A picture of a case did not load: pictures are missing from the img folder beside this page, or a file is damaged.");
+  if (!LOCAL) return;
+  const lost = lostPics(), src = img.getAttribute("src");
+  if (!lost.includes(src)) keepLost(lost.concat(src));
+  if ($("#noPics").classList.contains("hidden")) noPics("A picture of a case did not load: pictures are missing from the img folder beside this page, or a file is damaged.");
 });
 $("#vRetry").onclick = () => { if (S) showImage(S.k); };
 viewer.addEventListener("wheel", e => { e.preventDefault(); const r = viewer.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1/1.15, e.clientX - r.left, e.clientY - r.top); }, { passive:false });
@@ -812,8 +837,7 @@ $("#postNote").onclick = e => {                                         // to th
   if (k < 0) return;
   showImage(k);
   if (th) strip.scrollLeft += th.getBoundingClientRect().left - strip.getBoundingClientRect().left;   // its thumbnail to the start of the strip
-  const top = viewer.getBoundingClientRect().top;
-  if (top < 0 || top >= innerHeight) viewer.scrollIntoView({ behavior:"smooth", block:"start" });        // the page moves only when the viewer is out of sight
+  viewer.scrollIntoView({ behavior:"smooth", block:"nearest" });       // moves nothing while the viewer is in sight; in a frame the outer page moves too
 };
 $("#thumbs").onclick = e => { const b = e.target.closest(".th"); if (b) { showImage(+b.dataset.k); if (e.detail > 0) b.blur(); } };   // focus stays free for Enter, as with the options
 $(".vtools").addEventListener("click", e => { const b = e.target.closest("button"); if (b && e.detail > 0) b.blur(); });

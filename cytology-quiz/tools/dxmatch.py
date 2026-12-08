@@ -16,11 +16,15 @@ How an answer is read:
     when the typed word is itself a word of the collection's answer keys ("adenoma" is not a misspelt "adenoca") or of
     the short list REAL ("injection" is not "infection"), when the first letters differ ("typical" / "atypical") or
     when the words differ in hyper/hypo, macro/micro or inter/intra;
-  - a word cut short stands for the key word ("thyroidit" for thyroiditis, "granuloma" for granulomatous), but not
-    when it stops in front of an ending that names something else ("thyroid" is not thyroiditis, "lipoblast" not
-    lipoblastoma, "sarcoma" not sarcomatoid), not when the key word is the Latin name beside an English adjective
-    ("intestinal" / "intestinalis") and not when it ends in the "o" of a compound ("lympho-epithelial" is no lymphoma);
-  - a compound typed in two parts is read as one word as well: "muco-epidermoid", "adeno carcinoma", "pseudo cyst";
+  - a compound typed in two parts is one word: a combining form (COMB: "adeno", "pseudo", "intra" ...) and the word that
+    follows it after a hyphen or a space ("muco-epidermoid", "adeno carcinoma", "pseudo cyst"), and a short prefix
+    after a hyphen ("un-differentiated", "pre-malignant"). So "adeno-squamous carcinoma" is marked as "adenosquamous
+    carcinoma" is, not as a squamous carcinoma, and "lympho-epithelial cyst" is no lymphoma;
+  - a word cut short stands for the key word ("thyroidit" for thyroiditis, "adenocarc" for adenocarcinoma, "granuloma"
+    for granulomatous), but not when it stops exactly in front of an ending that names something else ("thyroid" is
+    not thyroiditis, "lipoblast" not lipoblastoma; "liposarc" and "adenocarcin" are let through), not when it is
+    itself a word with such an ending ("sarcoma" is not sarcomatoid), not when the key word is the Latin name beside
+    an English adjective ("intestinal" / "intestinalis") and not when it is a combining form ("lympho", "carcino");
   - words that follow "no", "not", "without", "negative for", "rule out", "exclude" ... are read as denied up to the next
     comma, colon, bracket, sentence stop, spaced dash or "but / with / however / favor / showing / than". They cannot
     satisfy a term, unless the synonym itself contains such a word ("negative for malignancy"). "and" does not end a
@@ -61,18 +65,27 @@ FILL = {"for", "of", "the", "a", "in", "is", "are", "favor", "favoring", "with",
 NUM = {"i", "ii", "iii", "iv", "v", "vi", "iva", "ivb", "1", "2", "3", "4", "5", "6", "4a", "4b", "c1", "c2", "c3", "c4", "c5", "bethesda", "milan", "paris", "tbsrtc", "tier", "class", "group", "diagnostic"}   # the number of a category and the name of its system
 _TOKEN = re.compile(r"[a-z0-9]+|[,;:()\[\]/?&+]")
 _ROMAN = r"(?:i{1,3}|iv|vi?|iva|ivb)"
+# Combining forms that change what the next word names ("adeno-squamous" is no squamous carcinoma, "intra-ductal" not ductal). With the word they are joined to by a
+# hyphen or a space they are one word, and alone they are no key word cut short. Forms that name a second site beside the first ("tubo-ovarian", "gastro-intestinal")
+# are not listed: there each half counts.
+COMB = ("adeno", "adenomyo", "angio", "angiomyo", "carcino", "chondro", "cholangio", "chorio", "cysto", "cystadeno", "dermato", "endo", "esthesio", "fibro", "fibroadeno", "ganglio", "granulo",
+        "hemangio", "hemato", "hepato", "histio", "immuno", "lacto", "leiomyo", "lipo", "lympho", "lymphangio", "medullo", "melano", "meso", "muco", "myelo", "myo", "myxo", "nephro", "neuro",
+        "neurofibro", "oligo", "onco", "osteo", "papillo", "pilo", "pneumo", "pseudo", "rhabdo", "rhabdomyo", "sarco", "sialo", "terato", "thymo", "thyro", "tricho", "uro", "xantho", "intra",
+        "inter", "extra", "peri", "para", "micro", "macro", "hyper", "hypo", "multi", "poly", "pauci", "supra", "infra")
+_COMB = re.compile(r"(^|[^a-z0-9])(" + "|".join(COMB) + r")(?:[-\u2010\u2011]|[ \t]+)(?!(?:and|or|not|nor|with|the|for|plus|than|but|versus|nos|type|like|cell|cells)(?![a-z0-9]))(?=[a-z]{3})")
+_PREFIX = re.compile(r"(^|[^a-z0-9])(un|bi|pre|sub)[-\u2010\u2011](?=[a-z]{3})")       # these join only with a hyphen: "un-differentiated", "pre-malignant"
 _SPELL = (("not otherwise specified", " nos "), ("less likely", " unlikely "), ("c/w", " consistent with "), ("tumour", "tumor"), ("favour", "favor"), ("aem", "em"), ("paed", "ped"),
           ("foet", "fet"), ("gynaec", "gynec"), ("caec", "cec"), ("leuco", "leuko"), ("isation", "ization"), ("ising", "izing"), ("ised", "ized"))
-VOCAB = set()   # stems of the words used in the collection's answer keys; see set_vocab()
 
 
 def stem(w):
     return w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith(("ss", "is", "us")) else w
 
 
-# words of their own that lie one slip from a word of the answer keys without being in a key themselves (injection / infection)
+# words of their own that would pass as a misspelt word of the answer keys without being in a key themselves (injection / infection)
 REAL = ("injection", "osteoblast", "osteoblastic", "torulopsis", "paranasal", "desmoid", "chordoid", "structure", "strumal", "gastrin", "microcytic", "endocervicosis",
-        "hematic", "lipidic", "premenopausal")
+        "hematic", "lipidic", "premenopausal", "carcinosis")
+VOCAB = {stem(w) for w in REAL}   # with the stems of the words used in the collection's answer keys: see set_vocab()
 
 
 def set_vocab(ws):
@@ -95,7 +108,12 @@ def fold(s):
     s = re.sub(r"[ \t]+[-\u2010-\u2015\u2212]+[ \t]+|[\u2013-\u2015]|[|\r\n]+", " , ", s)             # and so do a spaced dash, a long dash, a bar and a new line
     for a, b in _SPELL:
         s = s.replace(a, b)
-    return re.sub(r"(^|[^a-z0-9])oe(?=[sd])", r"\1e", s)
+    s = re.sub(r"(^|[^a-z0-9])oe(?=[sd])", r"\1e", s)
+    s = re.sub(r"(^|[^a-z0-9])can[ \t]+not(?![a-z0-9])", r"\1cannot", s)
+    s = re.sub(r"(^|[^a-z0-9])de[-\u2010\u2011](?=differentiat)", r"\1de", s)
+    for _ in range(3):                                         # "adeno-myo-epithelioma": a compound of several parts
+        s = _COMB.sub(r"\1\2", s)
+    return _PREFIX.sub(r"\1\2", s)
 
 
 def words(s):
@@ -229,28 +247,37 @@ def slip(t, x):
 
 OTHER_THING = ("itis", "oma", "oid", "osum")   # endings that make another diagnosis of a word: thyroid/thyroiditis, sarcoma/sarcomatoid, lipoblast/lipoblastoma
 LATIN = (("al", "is"), ("ar", "is"), ("ic", "a"))   # the English adjective is not the Latin name: intestinal/intestinalis, follicular/follicularis, cystic/cystica
+_COMBSET = frozenset(COMB)
 
 
 def short_for(t, x):
-    """Is the typed word t the key word x cut short (granuloma for granulomatous, signet for signet-ring, thyroidit for thyroiditis)?
-    Not when t stops in front of an ending that names something else, and not when x is the Latin form of the adjective t."""
+    """Is the typed word t the key word x cut short (granuloma for granulomatous, thyroidit for thyroiditis, adenocarc for adenocarcinoma)?
+    Not when t stops exactly in front of an ending that names something else, or is itself a word with such an ending, or ends in the
+    "o" that such an ending begins with; and not when x is the Latin form of the adjective t."""
     if not (len(t) >= 6 and x.startswith(t) and len(t) >= 0.6 * len(x)):
         return False
-    if any(x.endswith(e) and len(x) - len(t) >= len(e) for e in OTHER_THING):
+    rest = x[len(t):]
+    for e in OTHER_THING:
+        if x.endswith(e) and len(rest) >= len(e):
+            if len(rest) == len(e) and not (e == "oma" and x.endswith(("sarcoma", "carcinoma"))):   # "liposarc", "adenocarcin": their stems are no words of their own
+                return False
+            if len(rest) > len(e) and t.endswith(OTHER_THING):                                          # sarcoma/sarcomatoid, lymphoma/lymphomatosum
+                return False
+    if t.endswith("o") and rest in ("ma", "id"):                # "ganglioneuro", "carcino": the first part of a compound
         return False
     return not any(t.endswith(a) and x == t + b for a, b in LATIN)
 
 
 def word_hit(x, toks):
     x = stem(x)
-    for i, raw in enumerate(toks):
+    for raw in toks:
         t = stem(raw)
-        if t == x or slip(t, x) or (not raw.endswith("o") and short_for(t, x)):     # "lympho", "pseudo", "hepato" begin a compound; they are no key word cut short
+        if t == x:
             return True
-        if i + 1 < len(toks) and len(raw) >= 3 and len(toks[i + 1]) >= 3 and x.startswith(raw):   # a compound typed in two parts: "muco-epidermoid", "adeno carcinoma", "signet ring"
-            both = stem(raw + toks[i + 1])
-            if both == x or slip(both, x):
-                return True
+        if t in _COMBSET:                                       # "lympho", "pseudo", "hepato" alone are no key word cut short or misspelt
+            continue
+        if short_for(t, x) or (slip(t, x) and not (t.endswith("o") and x.startswith(t))):
+            return True
     return False
 
 
@@ -527,7 +554,7 @@ SELFTEST_SHORT = [
      [("sarcomatoid carcinoma", "full"), ("sarcomatoid mesotheliomas", "full"), ("sarcoma", "none"), ("carcinoma and sarcoma", "none")]),
     ({"f": [["warthin"], ["papillary cystadenoma lymphomatosum"]]},
      [("Warthin tumour", "full"), ("papillary cystadenoma lymphomatosum", "full"), ("papillary cystadenoma lymphomatos", "full"), ("papillary cystadenoma lymphoma", "none"),
-      ("papillary cyst-adenoma lymphomatosum", "full")]),
+      ("papillary cystadeno-lymphoma", "none")]),
     ({"f": [["hepatoma|hepatocellular carcinoma"]]},
      [("hepatoma", "full"), ("hepatom", "full"), ("hepato-blastoma", "none"), ("hepato-cellular adenoma", "none"), ("hepato-cellular carcinoma", "full"), ("hepato cellular carcinoma", "full")]),
     ({"f": [["lipoblastoma"]]}, [("lipoblastoma", "full"), ("lipoblastom", "full"), ("lipo-blastoma", "full"), ("liposarcoma (lipoblasts present)", "none"), ("lipoblast", "none")]),
@@ -541,7 +568,32 @@ SELFTEST_SHORT = [
     ({"f": [["atypical", "carcinoid"]], "p": [["carcinoid"]]}, [("atypical carcinoid", "full"), ("a typical carcinoid", "partial"), ("typical carcinoid", "partial")]),
     ({"f": [["infection|abscess"]]}, [("infection", "full"), ("infecton", "full"), ("injection site reaction", "none")]),
     ({"f": [["osteoclast|osteoclastic", "giant cell"]]}, [("osteoclastic giant cell tumor", "full"), ("osteoblastic giant cell tumor", "none"), ("osteoclasstic giant cells", "full")]),
+    ({"f": [["cystitis", "follicularis|follicular"], ["follicularis"]]}, [("cystitis follicularis", "full"), ("follicular cystitis", "full"), ("follicular lymphoma", "none")]),
+    ({"f": [["papillary", "carcinoma"]]}, [("papillar carcinoma", "full"), ("papillary carcinom", "full")]),
+    ({"f": [["ganglioneuroma"]]}, [("ganglioneuroma", "full"), ("ganglioneurom", "full"), ("ganglio-neuroma", "full"), ("ganglioneuro-blastoma", "none"), ("ganglioneuroblastoma", "none")]),
+    ({"f": [["sarcomatoid|sarcoma like", "carcinoma"]], "p": [["carcinoma"]]}, [("sarcoma-like carcinoma", "full"), ("carcinoma and sarcoma", "partial"), ("sarcoma", "none")]),
+    ({"f": [["actinomyces"]]}, [("Actinomyces-like organisms", "full")]),
+    # the limits of reading two parts as one word: three letters on each side
+    ({"f": [["fibrosis"]]}, [("fibro-sis", "full"), ("fibro sis", "full")]), ({"f": [["microcyst"]]}, [("micro-cyst", "full")]), ({"f": [["myoepithelioma"]]}, [("myo-epithelioma", "full")]),
+    ({"f": [["nocardia"]]}, [("nocardia", "full"), ("no cardia", "none")]), ({"f": [["candida"]]}, [("candi da", "none")]),
+    # a compound is marked as its one-word spelling is, not as its second half
+    ({"f": [["squamous", "carcinoma"]], "p": [["carcinoma"]]}, [("squamous cell carcinoma", "full"), ("adeno-squamous carcinoma", "partial"), ("adeno squamous carcinoma", "partial"), ("adenosquamous carcinoma", "partial")]),
+    ({"f": [["malignant"]]}, [("malignant", "full"), ("pre-malignant", "none"), ("premalignant", "none")]),
+    ({"f": [["undifferentiated", "carcinoma"]]}, [("un-differentiated carcinoma", "full")]), ({"f": [["dedifferentiated", "liposarcoma"]]}, [("de-differentiated lipo-sarcoma", "full")]),
+    ({"f": [["myoepithelial", "carcinoma", "!epithelial"]], "p": [["carcinoma"]]}, [("myo-epithelial carcinoma", "full"), ("epithelial-myoepithelial carcinoma", "partial"), ("epithelial myo-epithelial carcinoma", "partial")]),
+    ({"f": [["ovarian", "carcinoma"]]}, [("serous carcinoma, tubo-ovarian primary", "full"), ("extra-ovarian carcinoma", "none")]),
+    ({"f": [["pseudo cyst"]]}, [("pseudocyst", "full"), ("pseudo-cyst", "full"), ("pseudo, cyst", "none"), ("pseudo - cyst", "none"), ("pseudo and cyst", "none"), ("solid pseudo-papillary neoplasm with cyst formation", "none")]),
+    ({"f": [["micro follicular|macro follicular"]]}, [("micro- and macrofollicular", "full"), ("micro and macro follicular", "full")]),
+    ({"f": [["asc cannot exclude hsil"]]}, [("ASC, cannot exclude HSIL", "full"), ("ASC, can not exclude HSIL", "full")]),
+    # short forms people type are let through; a stem that is a word of its own is not
+    ({"f": [["adenocarcinoma"]]}, [("adenocarc", "full"), ("Adenocarc.", "full"), ("adenocarcin", "full"), ("adenocarcino", "none"), ("adeno", "none")]),
+    ({"f": [["liposarcoma"]]}, [("liposarc", "full"), ("lipo", "none")]), ({"f": [["neuroendocrine", "tumor"]]}, [("neuroendo tumour", "full")]),
+    ({"f": [["calcinosis"]]}, [("calcinosis", "full"), ("peritoneal carcinosis", "none")]),
 ]
+# each listed word beside the key word it would otherwise be read as
+SELFTEST_REAL = (("injection", "infection"), ("osteoblast", "osteoclast"), ("osteoblastic", "osteoclastic"), ("torulopsis", "torulosis"), ("paranasal", "parabasal"), ("desmoid", "dermoid"),
+                 ("chordoid", "choroid"), ("structure", "stricture"), ("strumal", "stromal"), ("gastrin", "gastric"), ("microcytic", "microcystic"), ("endocervicosis", "endocervicitis"),
+                 ("hematic", "hepatic"), ("lipidic", "lepidic"), ("premenopausal", "perimenopausal"), ("carcinosis", "calcinosis"))
 
 
 if __name__ == "__main__":
@@ -552,13 +604,16 @@ if __name__ == "__main__":
         try:                         # with the vocabulary of the collection's keys, as the page marks; without a context (site, system)
             with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "audit", "dx_keys.json"), encoding="utf-8") as fh:
                 set_vocab(vocab_of(json.load(fh).values()))
-        except (OSError, ValueError):
-            print("note: audit/dx_keys.json was not read; no word counts as a term of its own", file=sys.stderr)
+        except (OSError, ValueError, AttributeError, TypeError):
+            set_vocab([])
+            print("note: audit/dx_keys.json was not read; only the listed words (REAL) count as terms of their own", file=sys.stderr)
         for a in sys.argv[2:]:
             print(f"{grade(a, json.loads(sys.argv[1])):8}{a}")
         sys.exit(0)
     set_vocab(vocab_of([k for k, _ in SELFTEST + SELFTEST_SHORT] + [{"f": [["adenoma"], ["satisfactory"], ["lgsil"], ["nsclc"], ["typical"], ["thyroid"], ["granuloma"], ["sarcoma"]]}]))
     bad = [(a, grade(a, k), w) for k, t in SELFTEST + SELFTEST_SHORT for a, w in t if grade(a, k) != w]
+    bad += [(a, b, "the listed word is read as its neighbour") for a, b in SELFTEST_REAL if grade(a, {"f": [[b]]}) != "none" or grade(b, {"f": [[b]]}) != "full"]
+    bad += [("REAL", sorted(REAL), "differs from the words of SELFTEST_REAL")] if sorted(REAL) != sorted(a for a, _ in SELFTEST_REAL) else []
     hsil = SELFTEST[4][0]
     bad += [(a, grade(a, hsil, CTX), w) for a, w in SELFTEST_CTX if grade(a, hsil, CTX) != w]
     cin = {"f": [["cin 2|cin 3|cin ii|cin iii"]]}

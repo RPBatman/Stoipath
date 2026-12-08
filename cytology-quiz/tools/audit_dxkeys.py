@@ -154,6 +154,11 @@ def parity():
         "adeno-carcinoma in situ", "High-grade squamous intra-epithelial lesion", "lacto bacilli", "neuro-endocrine tumour", "fibro-adenoma", "myo-epithelial carcinoma", "signet ring cell carcinoma",
         "small-cell carcinoma", "a typical carcinoid", "injection site reaction", "osteoblastic giant cell tumor", "Torulopsis glabrata", "paranasal cells", "Schwann cell tumour",
         "sarcoma-like carcinoma", "leishmaniosis", "lymphocytic inflammation of the thyroid", "papillary thyroid carcinoma with lymphocytic inflammation", "asbestos bodies", "no lympho-epithelial lesion",
+        "adenocarc", "Adenocarc.", "adenocarcin", "adenocarcino", "liposarc", "neuroendo tumour", "adeno-squamous carcinoma", "adeno squamous carcinoma", "pre-malignant", "un-differentiated carcinoma",
+        "de-differentiated lipo-sarcoma", "micro- and macrofollicular", "micro and macro follicular", "pseudo, cyst", "pseudo - cyst", "pseudo and cyst", "ASC, can not exclude HSIL", "ganglioneuro-blastoma",
+        "peritoneal carcinosis", "papillary microcarcinoma", "papillary micro-carcinoma", "follicular cystitis", "glandular cystitis", "myo-epithelial carcinoma", "epithelial-myo-epithelial carcinoma",
+        "adeno-myo-epithelioma", "hepatos", "endo and ectocervical cells", "extra-uterine adenocarcinoma", "intra ductal papilloma", "Actinomyces-like organisms", "hyper cellular smear", "pseudo\u2010cyst",
+        "adeno\u2011carcinoma", "malignant Schwann cell tumour", "granular cell tumor (Schwann cell origin)", "giant cell granulomatous thyroiditis", "chronic lymphocytic inflammation", "Graves disease",
         "\uff28\uff33\uff29\uff2c", "\uff2c\uff33\uff29\uff2c\uff0c HSIL", "\ufb01broadenoma", "HSIL\u00a0(CIN\u00a03)", "\u0130nvasive carcinoma", "stra\u00dfe \u03c3\u03c2 carcinoma", "ad\u00e9nocarcinome", "A\u0308denocarcinoma"]
     rnd, work = random.Random(5), []
     for c in cases[::4]:

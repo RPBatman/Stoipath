@@ -212,6 +212,9 @@ import package_bundle as P
 pictures = sys.argv[2].split(",")
 def build(audit=True):
     P.B.MARK.update(vocab=[], rows={}, sys={}, labels={})
+    if os.environ.get("STUBBED_LATE_NOTE"):        # stands for someone who writes this file while the cases are built
+        with open(os.environ["STUBBED_LATE_NOTE"], "w") as fh:
+            fh.write("Notes of the training lead\\n")
     cases = [{"id": f"made-{i}", "source": "made", "pre": [{"file": "src/" + f}], "post": [], "dx_q": -1, "cat_is_dx": False,
               "answer_diagnosis": "something", "organ_system": "Other"} for i, f in enumerate(pictures)]
     return cases, [{"source": "linked", "source_url": "https://example.org/case"}], {}, {}
@@ -220,6 +223,9 @@ if os.environ.get("STUBBED_ZIP_FAILS"):            # stands for a disk that fill
     def write(self, *args, **kw):
         raise OSError(28, "No space left on device")
     P.zipfile.ZipFile.write = write
+if os.environ.get("STUBBED_LOCKED"):               # stands for a place that may not be written (root may write whatever chmod says)
+    access = os.access
+    os.access = lambda path, *args, **kw: os.path.realpath(path) != os.path.realpath(os.environ["STUBBED_LOCKED"]) and access(path, *args, **kw)
 sys.argv = sys.argv[:1] + sys.argv[3:]
 P.main()
 '''
@@ -230,12 +236,58 @@ def stubbed(tmp, pictures, *args):
     return [os.path.join(tmp, "stubbed.py"), os.path.join(tmp, "proj"), ",".join(pictures)] + list(args)
 
 
-def png_with(pic, *chunks):
-    """The picture as the bytes of a PNG file, with the given chunks (type, data) put in right after its header chunk."""
+def chunk(kind, data, crc=None):
+    """A PNG chunk; `crc` takes the place of its checksum, to make a chunk that is damaged."""
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) if crc is None else crc)
+
+
+def png_with(pic, *chunks, mid=(), last=()):
+    """The picture as the bytes of a PNG file, with the given chunks (type, data) put in right after its header chunk, those of
+    `mid` right before its picture data (behind the palette) and those of `last` behind its picture data."""
     data = io.BytesIO()
     pic.save(data, "PNG")
     data = data.getvalue()
-    return data[:33] + b"".join(struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d)) for t, d in chunks) + data[33:]
+    at = data.index(b"IDAT") - 4
+    return data[:33] + b"".join(chunk(*c) for c in chunks) + data[33:at] + b"".join(chunk(*c) for c in mid) + data[at:-12] + b"".join(chunk(*c) for c in last) + data[-12:]
+
+
+def grey16(values, alpha=None, key=None, chunks=()):
+    """A 16-bit grey PNG written by hand (Pillow writes none with alpha): one 32-pixel patch per value, with the given chunks,
+    and with one alpha value for every pixel or a colour key."""
+    row = b"\0" + b"".join((struct.pack(">H", v) + (b"" if alpha is None else struct.pack(">H", alpha))) * 32 for v in values)
+    parts = [(b"IHDR", struct.pack(">IIBBBBB", 32 * len(values), 32, 16, 0 if alpha is None else 4, 0, 0, 0)), *chunks]
+    parts += [] if key is None else [(b"tRNS", struct.pack(">H", key))]
+    return b"\x89PNG\r\n\x1a\n" + b"".join(chunk(*c) for c in parts + [(b"IDAT", zlib.compress(row * 32)), (b"IEND", b"")])
+
+
+def grey_profile():
+    """A colour profile for grey pictures that says gamma 1.0 (Pillow makes none)."""
+    fixed = lambda *v: b"".join(struct.pack(">i", round(x * 65536)) for x in v)
+    tags = ((b"desc", b"desc\0\0\0\0" + struct.pack(">I", 7) + b"linear\0" + b"\0" * 81), (b"cprt", b"text\0\0\0\0none\0\0\0\0"),
+            (b"wtpt", b"XYZ \0\0\0\0" + fixed(0.9642, 1.0, 0.8249)), (b"kTRC", b"curv\0\0\0\0" + struct.pack(">IH", 1, 256) + b"\0\0"))
+    at, table, body = 132 + 12 * len(tags), b"", b""
+    for name, data in tags:
+        table += name + struct.pack(">II", at + len(body), len(data))
+        body += data
+    head = struct.pack(">I4sI4s4s4s", at + len(body), b"lcms", 0x02100000, b"mntr", b"GRAY", b"XYZ ") + b"\0" * 12 + b"acsp" + b"\0" * 28 + fixed(0.9642, 1.0, 0.8249)
+    return head.ljust(128, b"\0") + struct.pack(">I", len(tags)) + table + body
+
+
+def cut_behind_first_frame(gif):
+    """The bytes of an animated GIF cut where Pillow shows the first frame and fails when it looks for the next (None: no such cut)."""
+    from PIL import Image
+    for cut in range(len(gif) - 1, 0, -1):
+        try:
+            with Image.open(io.BytesIO(gif[:cut])) as pic:
+                pic.load()
+        except Exception:                          # from here on the first frame is cut as well
+            return None
+        try:
+            with Image.open(io.BytesIO(gif[:cut])) as pic:
+                pic.is_animated
+        except Exception:
+            return gif[:cut]
+    return None
 
 
 def stubbed_runs(tmp):
@@ -250,8 +302,39 @@ def stubbed_runs(tmp):
           "package_bundle over made-up cases: the zip is there and no part file is left" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
     refused(tmp, "package_bundle --sources with a key no case carries, over its earlier output", stubbed(tmp, ["a.jpg"], pk, "--sources", "made,nosuch", "--zip"), proj, tmp, says="nosuch")
     refused(tmp, "package_bundle --sources that leaves nothing", stubbed(tmp, ["a.jpg"], pk, "--sources", ","), proj, tmp, says="--sources")
+    refused(tmp, "package_bundle --sources with an empty value", stubbed(tmp, ["a.jpg"], pk, "--sources", ""), proj, tmp, says="--sources")
     r = run(stubbed(tmp, ["a.jpg"], pk, "--sources", "made,linked"), proj)
     check(r.returncode == 0, "package_bundle --sources takes a key that only link-only cases carry" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
+    r = run(stubbed(tmp, ["a.jpg"], pk, "--sources", "made,, linked,"), proj)
+    check(r.returncode == 0, "package_bundle --sources passes over empty parts and blanks" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
+    # its README.txt: plain enough for Notepad; someone else's once a line is added; its own again when a stopped run left it empty
+    readme = os.path.join(pk, "README.txt")
+    with open(readme, "rb") as fh:
+        text = fh.read()
+    check(text.isascii() and b"\n" not in text.replace(b"\r\n", b"") and max(len(x) for x in text.split(b"\r\n")) <= 120,
+          "package_bundle writes README.txt in ASCII, with Windows line ends and no line over 120 characters")
+    with open(readme, "ab") as fh:
+        fh.write(b"Session dates: 12 and 19 January\r\n")
+    refused(tmp, "package_bundle over its earlier output after a line was added to its README.txt", stubbed(tmp, ["a.jpg"], pk, "--zip"), proj, tmp, says="README.txt")
+    open(readme, "w").close()
+    r = run(stubbed(tmp, ["a.jpg"], pk, "--zip"), proj)
+    with open(readme, "rb") as fh:
+        check(r.returncode == 0 and fh.read() == text, "package_bundle takes an empty README.txt in its earlier output as its own" + ("" if r.returncode == 0 else ": " + r.stderr[-200:]))
+    # a README.txt that is put there while the cases are built is found by the second look, before anything is cleared
+    os.environ["STUBBED_LATE_NOTE"] = readme
+    r = run(stubbed(tmp, ["a.jpg"], pk, "--zip"), proj)
+    del os.environ["STUBBED_LATE_NOTE"]
+    with open(readme, "rb") as fh:
+        kept = fh.read() == b"Notes of the training lead\n" and os.path.isfile(os.path.join(pk, "cases.js")) and len(os.listdir(os.path.join(pk, "img"))) == 1
+    check(r.returncode == 2 and "README.txt" in r.stderr and r.stderr.strip().endswith("nothing was changed") and kept,
+          "refused: package_bundle over an earlier output that got a README.txt of someone else's while the cases were built" + ("" if kept else " (CHANGED FILES)"))
+    with open(readme, "wb") as fh:
+        fh.write(text)
+    # places that may not be written are found before anything is cleared
+    for what, spot in (("folder", pk), ("img folder", os.path.join(pk, "img")), ("zip", pk + ".zip")):
+        os.environ["STUBBED_LOCKED"] = spot
+        refused(tmp, f"package_bundle --zip over its earlier output when its {what} may not be written", stubbed(tmp, ["a.jpg"], pk, "--zip"), proj, tmp, says="cannot be written")
+    del os.environ["STUBBED_LOCKED"]
     # a run that fails while it writes the zip: one line, and the zip of the earlier run is still whole
     with open(pk + ".zip", "rb") as fh:
         earlier = fh.read()
@@ -290,6 +373,20 @@ def stubbed_runs(tmp):
     check(r.returncode == 0 and len(os.listdir(os.path.join(lt, "img"))) == 2 and len(said) == 2 and all(x.startswith("warning: ") for x in said)
           and "src/half.jpg" in said[0] and " 1 " in said[1], "package_bundle --max-px keeps a picture that is cut short and says so"
           + ("" if r.returncode == 0 and len(said) == 2 else f" (exit {r.returncode}: {r.stderr.strip()[-200:]})"))
+    # an animated GIF cut short behind its first frame is such a picture too: it must not stop the run after the clearing
+    moving, second = io.BytesIO(), Image.new("RGB", (120, 90), (200, 30, 30))
+    second.paste((30, 30, 200), (0, 0, 60, 90))
+    sound.resize((120, 90)).save(moving, "GIF", save_all=True, append_images=[second], duration=100)
+    cut = cut_behind_first_frame(moving.getvalue())
+    if cut is None:
+        print("skip package_bundle --max-px with an animated GIF cut short behind its first frame (this Pillow reads every such cut)")
+    else:
+        with open(os.path.join(src, "cut.gif"), "wb") as fh:
+            fh.write(cut)
+        r = run(stubbed(tmp, ["whole.png", "cut.gif"], lt, "--max-px", "400"), proj)
+        said = r.stderr.strip().splitlines()
+        check(r.returncode == 0 and len(os.listdir(os.path.join(lt, "img"))) == 2 and len(said) == 2 and "src/cut.gif" in said[0] and "damaged" in said[0] and " 1 " in said[1],
+              "package_bundle --max-px keeps an animated GIF that is cut short behind its first frame and says so" + ("" if r.returncode == 0 and len(said) == 2 else f" (exit {r.returncode}: {r.stderr.strip()[-200:]})"))
     # lighter() itself: colours and turning as a browser shows the original
     spec = importlib.util.spec_from_file_location("stub_package_bundle", os.path.join(proj, "tools", "package_bundle.py"))
     pb = importlib.util.module_from_spec(spec)
@@ -299,55 +396,129 @@ def stubbed_runs(tmp):
     convert = pb.lighter(out, 400, warn=notes.append)
 
     def made(name, data):
-        """The picture `data` after lighter(): its size and the grey value in the middle of each 32-pixel patch of its top row."""
+        """The picture `data` after lighter(): its size, the grey value in the middle of each 32-pixel patch of its top row, its bytes,
+        its mode and its colour profile."""
         with open(os.path.join(src, name), "wb") as fh:
             fh.write(data)
-        with Image.open(os.path.join(out, convert("src/" + name, {}))) as pic:
-            return pic.size, [pic.convert("L").getpixel((x, 16)) for x in range(16, min(pic.width, 96), 32)]
+        try:
+            path = os.path.join(out, convert("src/" + name, {}))
+        except SystemExit:                         # lighter() gave the picture up: every check on it fails
+            return None, [], b"", None, None
+        with open(path, "rb") as fh:
+            stored = fh.read()
+        with Image.open(path) as pic:
+            return pic.size, [pic.convert("L").getpixel((x, 16)) for x in range(16, min(pic.width, 96), 32)], stored, pic.mode, pic.info.get("icc_profile")
+
+    def differing(want, warnings=0):
+        """Those of `want` (what, the bytes of a PNG file, values) whose patches come out with other values, and the warnings
+        unless there are as many as expected and each is about cICP: as text for a check, empty when all is as it should be."""
+        del notes[:]
+        odd = []
+        for n, (what, data, values) in enumerate(want):
+            got = made(f"colour{n}.png", data)[1]
+            if len(got) != 3 or max(abs(a - b) for a, b in zip(got, values)) > 2:
+                odd.append(f"{what}: {got}, not {values}")
+        if len(notes) != warnings or not all("cICP" in x for x in notes):
+            odd.append(f"{len(notes)} warnings, not {warnings}: {notes}")
+        return f" ({'; '.join(odd)})" if odd else ""
 
     steps = Image.new("RGB", (96, 32))
     for i, v in enumerate((16, 64, 160)):
         steps.paste((v, v, v), (32 * i, 0, 32 * i + 32, 32))
+    grey, kept, lit = steps.convert("L"), [16, 64, 160], [71, 137, 208]     # lit: what a browser shows for these values at gamma 1.0
     gama = lambda g: (b"gAMA", struct.pack(">I", g))
     chrm = (b"cHRM", struct.pack(">8I", 31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000))     # the primaries of sRGB
-    want = (("gAMA 1.0 with cHRM", [gama(100000), chrm], [71, 137, 208]), ("gAMA 1.0 alone", [gama(100000)], [71, 137, 208]),
-            ("gAMA 0.43181 alone", [gama(43181)], [5, 57, 158]), ("gAMA 0.43182 alone", [gama(43182)], [16, 64, 160]),
-            ("gAMA 0.47727 alone", [gama(47727)], [16, 64, 160]), ("gAMA 0.47728 alone", [gama(47728)], [10, 66, 165]),
-            ("cICP with gAMA 1.0 and cHRM", [(b"cICP", bytes([1, 13, 0, 1])), gama(100000), chrm], [16, 64, 160]))
-    odd = []
-    for n, (what, chunks, values) in enumerate(want):
-        got = made(f"colour{n}.png", png_with(steps, *chunks))[1]
-        if len(got) != 3 or max(abs(a - b) for a, b in zip(got, values)) > 2:
-            odd.append(f"{what}: {got}, not {values}")
-    check(not odd, "lighter(): a PNG with gAMA is converted as a browser shows it (with cHRM, alone inside and outside 0.43182 to 0.47727, not with cICP)"
-          + (f" ({'; '.join(odd)})" if odd else ""))
-    check(len([x for x in notes if "cICP" in x]) == 1 and len(notes) == 1, "lighter(): a PNG with cICP is kept as stored, with a warning" + (f" ({notes})" if len(notes) != 1 else ""))
+    wide = (b"cHRM", struct.pack(">8I", 31270, 32900, 64000, 33000, 21000, 71000, 15000, 6000))     # those of Adobe RGB
+    srgb, other = (b"cICP", bytes([1, 13, 0, 1])), (b"cICP", bytes([1, 8, 0, 1]))                   # sRGB by number, and sRGB with a straight curve
+    with_ = lambda *chunks, pic=steps, **kw: png_with(pic, *chunks, **kw)
+    odd = differing((("gAMA 1.0 with cHRM", with_(gama(100000), chrm), lit), ("gAMA 1.0 alone", with_(gama(100000)), lit),
+                     ("gAMA 0.43181 alone", with_(gama(43181)), [5, 57, 158]), ("gAMA 0.43182 alone", with_(gama(43182)), kept),
+                     ("gAMA 0.47727 alone", with_(gama(47727)), kept), ("gAMA 0.47728 alone", with_(gama(47728)), [10, 66, 165]),
+                     ("grey, gAMA 1.0 with the primaries of Adobe RGB", with_(gama(100000), wide, pic=grey), lit)))
+    check(not odd, "lighter(): a PNG with gAMA is converted as a browser shows it (with cHRM, alone inside and outside 0.43182 to 0.47727, grey whatever its primaries)" + odd)
+    odd = differing((("gAMA 1.0 with a wrong checksum", with_(gama(100000) + (1,)), kept), ("gAMA 0.45455 before gAMA 1.0", with_(gama(45455), gama(100000)), kept),
+                     ("gAMA 0.45455 with a wrong checksum before gAMA 1.0", with_(gama(45455) + (1,), gama(100000)), lit),
+                     ("gAMA of five bytes before gAMA 1.0", with_((b"gAMA", struct.pack(">IB", 45455, 0)), gama(100000)), lit),
+                     ("gAMA 0 before gAMA 1.0", with_(gama(0), gama(100000)), lit)))
+    check(not odd, "lighter(): the gAMA that counts is the first one a browser reads (four bytes, not zero, the checksum right)" + odd)
+    rest = (gama(100000), chrm)
+    odd = differing((("cICP naming sRGB, with gAMA 1.0 and cHRM", with_(srgb, *rest), kept), ("cICP naming sRGB before one naming another space", with_(srgb, other, *rest), kept),
+                     ("cICP of three bytes before one naming sRGB", with_((b"cICP", bytes(3)), srgb, *rest), kept),
+                     ("cICP with a wrong checksum before one naming sRGB", with_(other + (1,), srgb, *rest), kept)))
+    check(not odd, "lighter(): a PNG that names sRGB by number (cICP) is kept as stored, without a warning" + odd)
+    odd = differing((("cICP naming another space, with gAMA 1.0 and cHRM", with_(other, *rest), lit), ("cICP with a wrong checksum, with gAMA 1.0 and cHRM", with_(srgb + (1,), *rest), lit),
+                     ("cICP naming sRGB behind the palette, with gAMA 1.0 and cHRM", with_(*rest, pic=steps.quantize(4), mid=[srgb]), lit)), warnings=3)
+    check(not odd, "lighter(): a PNG that names another colour space by number, or sRGB in a chunk a browser drops, is converted by what else it says, with a warning" + odd)
+    profile = grey_profile()
+    iccp = (b"iCCP", b"grey\0\0" + zlib.compress(profile))
+    check(made("named1.png", png_with(grey, srgb, iccp))[4] is None and made("named2.png", png_with(grey, other, iccp))[4] == profile,
+          "lighter(): the colour profile of a PNG is dropped when it names sRGB by number, and kept when it names another colour space")
+    levels = [16 * 257, 64 * 257, 160 * 257]
+    deep = {"16-bit grey with a profile": made("deep1.png", grey16(levels, chunks=[iccp]))[3:],
+            "16-bit grey with alpha and a profile": made("deep2.png", grey16(levels, alpha=65535, chunks=[iccp]))[3:]}
+    odd = [f"{k}: mode {got[0]}, profile {'kept' if got[1] == profile else 'lost'}" for k, got in deep.items() if got != ("L", profile)]
+    check(not odd, "lighter(): a 16-bit grey PNG, also one with alpha, stays grey and keeps its colour profile" + (f" ({'; '.join(odd)})" if odd else ""))
+    odd = differing([("16-bit grey with a colour key", grey16(levels, key=levels[1]), [16, 255, 160])])
+    check(not odd, "lighter(): the colour key of a 16-bit grey PNG is shown white" + odd)
 
-    def exif(kind, value):
-        """An EXIF block with one entry, the orientation, stored as SHORT (kind 3) or LONG (kind 4)."""
-        return b"II*\0" + struct.pack("<IH", 8, 1) + struct.pack("<HHI", 0x0112, kind, 1) + value + b"\0\0\0\0"
+    def exif(*entries):
+        """An EXIF block with one directory of the given entries (tag, kind, count, value)."""
+        return b"II*\0" + struct.pack("<IH", 8, len(entries)) + b"".join(struct.pack("<HHI", *e[:3]) + e[3] for e in entries) + b"\0\0\0\0"
 
-    def jpeg_with(block):
+    def jpeg_with(*blocks):
+        """A JPEG of 600 x 300 with one Exif segment for each of the blocks."""
         data = io.BytesIO()
-        Image.linear_gradient("L").resize((600, 300)).convert("RGB").save(data, "JPEG", exif=b"Exif\0\0" + block)
-        return data.getvalue()
+        Image.linear_gradient("L").resize((600, 300)).convert("RGB").save(data, "JPEG")
+        data = data.getvalue()
+        at = 4 + struct.unpack(">H", data[4:6])[0]     # behind the JFIF segment
+        return data[:at] + b"".join(b"\xff\xe1" + struct.pack(">H", len(b) + 8) + b"Exif\0\0" + b for b in blocks) + data[at:]
     small = Image.linear_gradient("L").resize((80, 40)).convert("RGB")
-    sizes = {"JPEG, orientation 6 as SHORT": (made("turn1.jpg", jpeg_with(exif(3, b"\6\0\0\0")))[0], (200, 400)),
-             "JPEG, orientation 6 as LONG": (made("turn2.jpg", jpeg_with(exif(4, b"\6\0\0\0")))[0], (400, 200)),
-             "PNG, orientation 6 as SHORT": (made("turn1.png", png_with(small, (b"eXIf", exif(3, b"\6\0\0\0"))))[0], (40, 80)),
-             "PNG, orientation 6 as LONG": (made("turn2.png", png_with(small, (b"eXIf", exif(4, b"\6\0\0\0"))))[0], (80, 40)),
-             "PNG, eXIf chunk beginning with Exif": (made("turn3.png", png_with(small, (b"eXIf", b"Exif\0\0" + exif(3, b"\6\0\0\0"))))[0], (80, 40))}
+    six, three, long6 = (0x0112, 3, 1, b"\6\0\0\0"), (0x0112, 3, 1, b"\3\0\0\0"), (0x0112, 4, 1, b"\6\0\0\0")     # the orientation as one SHORT, and as one LONG
+    sizes = {"JPEG, orientation 6 as SHORT": (made("turn1.jpg", jpeg_with(exif(six)))[0], (200, 400)),
+             "JPEG, orientation 6 as LONG": (made("turn2.jpg", jpeg_with(exif(long6)))[0], (400, 200)),
+             "JPEG, orientation 6 as two SHORTs": (made("turn3.jpg", jpeg_with(exif((0x0112, 3, 2, b"\6\0\6\0"))))[0], (400, 200)),
+             "PNG, orientation 6 as SHORT": (made("turn1.png", png_with(small, (b"eXIf", exif(six))))[0], (40, 80)),
+             "PNG, orientation 6 as LONG": (made("turn2.png", png_with(small, (b"eXIf", exif(long6))))[0], (80, 40)),
+             "PNG, eXIf chunk beginning with Exif": (made("turn3.png", png_with(small, (b"eXIf", b"Exif\0\0" + exif(six))))[0], (80, 40))}
     odd = [f"{k}: {got}, not {size}" for k, (got, size) in sizes.items() if got != size]
     check(not odd, "lighter(): a JPEG or PNG is turned by an orientation stored as one SHORT, and not otherwise" + (f" ({'; '.join(odd)})" if odd else ""))
-    data = io.BytesIO()
+    inner = exif((0x8769, 4, 1, struct.pack("<I", 26))) + exif(six)[8:]     # the orientation in the Exif directory that the first one points to
+    sizes = {"JPEG, orientation 9 before orientation 6": (made("turn4.jpg", jpeg_with(exif((0x0112, 3, 1, b"\x09\0\0\0"), six)))[0], (200, 400)),
+             "JPEG, orientation 6 in the Exif directory": (made("turn5.jpg", jpeg_with(inner))[0], (200, 400)),
+             "JPEG, an empty Exif segment before the one with orientation 6": (made("turn6.jpg", jpeg_with(b"", exif(six)))[0], (200, 400)),
+             "JPEG, an Exif segment without orientation before the one with orientation 6": (made("turn7.jpg", jpeg_with(exif(), exif(six)))[0], (400, 200)),
+             "PNG, eXIf chunk behind the picture data": (made("turn4.png", png_with(small, last=[(b"eXIf", exif(six))]))[0], (80, 40)),
+             "PNG, eXIf chunk with a wrong checksum": (made("turn5.png", png_with(small, (b"eXIf", exif(six), 1)))[0], (80, 40)),
+             "PNG, eXIf chunk with a wrong checksum before a sound one": (made("turn6.png", png_with(small, (b"eXIf", exif(three), 1), (b"eXIf", exif(six))))[0], (40, 80))}
+    odd = [f"{k}: {got}, not {size}" for k, (got, size) in sizes.items() if got != size]
+    check(not odd, "lighter(): the orientation is looked for where a browser looks (the first valid entry, also in the Exif directory; the first Exif segment that "
+          "is not empty; the first PNG chunk before the picture data whose checksum is right)" + (f" ({'; '.join(odd)})" if odd else ""))
+    data, turned = io.BytesIO(), Image.Exif()
+    turned[0x0112] = 6
+    try:
+        small.save(data, "AVIF", exif=turned)
+    except Exception:
+        print("skip lighter(): an AVIF is turned as the file asks (this Pillow writes no AVIF)")
+    else:
+        check(made("turn.avif", data.getvalue())[0] == (40, 80), "lighter(): an AVIF is turned as the file asks")
+    del notes[:]
+    data, large = io.BytesIO(), Image.linear_gradient("L").resize((600, 300)).convert("RGB")
     small.save(data, "MPO", save_all=True, append_images=[small])
-    made("two.jpg", data.getvalue())
-    with open(os.path.join(out, convert("src/two.jpg", {})), "rb") as fh:
-        check(fh.read() == data.getvalue() and len(notes) == 1, "lighter(): an MPO that fits is copied as a JPEG is, without a warning")
+    check(made("two.jpg", data.getvalue())[2] == data.getvalue() and not notes, "lighter(): an MPO that fits is copied as a JPEG is, without a warning")
+    data = io.BytesIO()
+    large.save(data, "MPO", save_all=True, append_images=[large])
+    del notes[:]
+    check(made("large.jpg", data.getvalue())[0] == (400, 200) and not notes, "lighter(): an MPO that is too large is made smaller as a JPEG is, without a warning" + (f" ({notes})" if notes else ""))
+    del notes[:]
+    size = made("moving.gif", moving.getvalue())[0]
+    check(size == (120, 90) and len(notes) == 1 and "animated" in notes[0], "lighter(): an animated picture is kept as its first frame, with a warning" + (f" ({notes})" if len(notes) != 1 else ""))
+    del notes[:]
+    if cut:                                        # the warning for this one comes from the look at all pictures before anything is cleared
+        check(made("cut.gif", cut)[0] == (120, 90) and not notes, "lighter(): an animated GIF cut short behind its first frame is kept as its first frame" + (f" ({notes})" if notes else ""))
     chunks, pb.png_chunks = pb.png_chunks, None    # a fault in the careful conversion must not stop a run that has cleared the earlier output
     size = made("plain.png", png_with(small))[0]
     pb.png_chunks = chunks
-    check(size == (80, 40) and len(notes) == 2 and "src/plain.png" in notes[1], "lighter(): a picture whose careful conversion fails is still converted, with a warning")
+    check(size == (80, 40) and len(notes) == 1 and "src/plain.png" in notes[0], "lighter(): a picture whose careful conversion fails is still converted, with a warning")
 
 
 def real_runs(tmp):
