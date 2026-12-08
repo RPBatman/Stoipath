@@ -122,6 +122,7 @@ node tests/soak.js 300 7                                         # random walk o
 (cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build
 python3 -I tools/audit_dxkeys.py --parity                        # the page marks typed answers exactly as tools/dxmatch.py
 python3 -I tools/build_quiz_data.py --selftest
+python3 -I tests/build_noaudit.py /tmp/noaudit && node tests/noaudit.js /tmp/noaudit   # the page on a build without the audit
 ```
 
 The tests need Node with Playwright and a built `cases.js`.

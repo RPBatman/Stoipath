@@ -457,12 +457,7 @@ def apply_overlay(cases):
         else:
             c["history_pre"] = c.get("clinical_history")
         c["question_pre"] = None if (o.get("hide_question") or c.get("choices")) else c.get("question")
-        if c.get("answer_category") and not c.get("reporting_system"):
-            c["answer_category"] = None           # a source's own scheme (its options are the source question, if any)
-        if c.get("answer_category") and c["answer_category"] not in ORDER.get(c.get("reporting_system"), []):
-            WARN.append(f"{c['id']}: category {c['answer_category']!r} is not an option of {c.get('reporting_system')}; category question dropped")
-            c["answer_category"] = None
-        c["accept"] = [a for a in c.get("accept") or [] if a in ORDER.get(c.get("reporting_system"), []) and a != c.get("answer_category")]
+        tidy_category(c)
         c["key_sig"], c["key_dx"] = key_sig(c), c.get("answer_diagnosis")      # the key belongs to the diagnosis as it stood before any display clean-up
         k = keys.get(c["key_sig"])
         if k and (k.get("f") or k.get("p")):
@@ -472,6 +467,16 @@ def apply_overlay(cases):
             c["answer_diagnosis"] = k["d"]
         out.append(c)
     return out, held
+
+
+def tidy_category(c):
+    """A category question needs a category that is an option of the record's reporting system."""
+    if c.get("answer_category") and not c.get("reporting_system"):
+        c["answer_category"] = None           # a source's own scheme (its options are the source question, if any)
+    if c.get("answer_category") and c["answer_category"] not in ORDER.get(c.get("reporting_system"), []):
+        WARN.append(f"{c['id']}: category {c['answer_category']!r} is not an option of {c.get('reporting_system')}; category question dropped")
+        c["answer_category"] = None
+    c["accept"] = [a for a in c.get("accept") or [] if a in ORDER.get(c.get("reporting_system"), []) and a != c.get("answer_category")]
 
 
 # ---------- output ----------
@@ -599,6 +604,7 @@ def build(audit=True):
         for c in cases:
             c["pre"], c["post"], c["history_pre"], c["dx_q"], c["cat_is_dx"] = c["images"], [], c.get("clinical_history"), -1, False
             c["question_pre"] = None if c.get("choices") else c.get("question")
+            tidy_category(c)
     return cases, links, dropped, held
 
 
