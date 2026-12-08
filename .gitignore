@@ -27,3 +27,13 @@ wsi-viewer/docs/verification/artifacts/*/cert.pem
 wsi-viewer/stage0/client/rig-dist/
 # signout-check run-local trees (removed after each run)
 wsi-viewer/stage0/client/harness/results/tmp/
+
+# Cytology self-assessment: scraped third-party images and case text stay local (copyright of their sources);
+# rebuild with cytology-quiz/tools/*.py
+cytology-quiz/data/
+cytology-quiz/cases.js
+cytology-quiz/img/
+cytology-quiz/.cache/
+cytology-quiz/bundle/
+cytology-quiz/bundle.zip
+cytology-quiz/demo/
