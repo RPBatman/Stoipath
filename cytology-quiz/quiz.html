@@ -364,7 +364,7 @@ const POST = new Set(["not", "unlikely", "absent", "excluded", "exclude", "doubt
 const TAIL = new Set(["seen", "identified", "present", "found", "detected", "evident", "likely", "favored", "confirmed", "demonstrated", "noted", "observed", "be", "is", "are", "was", "were", "been",
                       "here", "excluded", "exclude", "unlikely", "absent", "doubtful", "not", "cannot", "can"]);                                // what may still follow such a denial
 const PAIRS = [["hyper", "hypo"], ["macro", "micro"], ["inter", "intra"]];              // never a spelling slip of each other
-const SPELL = [["not otherwise specified", " nos "], ["less likely", " unlikely "], ["c/w", " consistent with "], ["tumour", "tumor"], ["favour", "favor"], ["aem", "em"],
+const SPELL = [["not otherwise specified", " nos "], ["less likely", " unlikely "], ["c/w", " consistent with "], ["tumour", "tumor"], ["microcarcinoma", "micro carcinoma"], ["favour", "favor"], ["aem", "em"],
                ["paed", "ped"], ["foet", "fet"], ["gynaec", "gynec"], ["caec", "cec"], ["leuco", "leuko"], ["isation", "ization"], ["ising", "izing"], ["ised", "ized"]];
 // A risk tier in front of a diagnosis is its category, not a second diagnosis ("Malignant: adenocarcinoma", "benign phyllodes tumour").
 const TIER = new Set(["benign", "malignant", "malignancy", "atypical", "atypia", "suspicious", "suspect", "neoplasm", "neoplastic", "nonneoplastic", "positive", "negative", "nondiagnostic",
@@ -380,17 +380,37 @@ const stem = w => w.length > 4 && w.endsWith("s") && !/(ss|is|us)$/.test(w) ? w.
 // words of their own that would pass as a misspelt word of the answer keys without being in a key themselves (injection / infection)
 const REAL = ["injection", "osteoblast", "osteoblastic", "torulopsis", "paranasal", "desmoid", "chordoid", "structure", "strumal", "gastrin", "microcytic", "endocervicosis",
               "hematic", "lipidic", "premenopausal", "carcinosis"];
-function setVocab(ws) { VOCAB.clear(); for (const w of ws) VOCAB.add(stem(w)); for (const w of REAL) VOCAB.add(stem(w)); }
-// Combining forms that change what the next word names ("adeno-squamous" is no squamous carcinoma). With the word they are joined to by a hyphen or a space they are
-// one word, and alone they are no key word cut short. Forms that name a second site beside the first ("tubo-ovarian") are not listed: there each half counts.
+function setVocab(ws) {                                                 // these words also decide which compounds typed in two parts are one word
+  VOCAB.clear(); for (const w of ws) VOCAB.add(stem(w)); for (const w of REAL) VOCAB.add(stem(w));
+  NEAR.clear(); for (const f of COMB) NEAR.set(f, [...VOCAB].filter(v => v.startsWith(f) && v.length > f.length));
+  synWords.clear(); rowRead[0].clear(); rowRead[1].clear();             // what was read before depended on the words known then
+}
+// Combining forms. One of them and the word joined to it by a hyphen or a space are one word when the collection's keys know that word ("adeno-squamous" is no squamous
+// carcinoma), and those of ALWAYS with any word ("pseudo-lymphoma" is no lymphoma). A form typed alone is no key word cut short. Forms that name a second site beside the
+// first ("tubo-ovarian") are not listed: there each half counts.
 const COMB = ["adeno", "adenomyo", "angio", "angiomyo", "carcino", "chondro", "cholangio", "chorio", "cysto", "cystadeno", "dermato", "endo", "esthesio", "fibro", "fibroadeno", "ganglio",
               "granulo", "hemangio", "hemato", "hepato", "histio", "immuno", "lacto", "leiomyo", "lipo", "lympho", "lymphangio", "medullo", "melano", "meso", "muco", "myelo", "myo", "myxo",
-              "nephro", "neuro", "neurofibro", "oligo", "onco", "osteo", "papillo", "pilo", "pneumo", "pseudo", "rhabdo", "rhabdomyo", "sarco", "sialo", "terato", "thymo", "thyro",
-              "tricho", "uro", "xantho", "intra", "inter", "extra", "peri", "para", "micro", "macro", "hyper", "hypo", "multi", "poly", "pauci", "supra", "infra"];
-const COMBSET = new Set(COMB);
-const COMB_RE = new RegExp("(^|[^a-z0-9])(" + COMB.join("|") + ")(?:[-\\u2010\\u2011]|[ \\t]+)(?!(?:and|or|not|nor|with|the|for|plus|than|but|versus|nos|type|like|cell|cells)(?![a-z0-9]))(?=[a-z]{3})", "g");
+              "nephro", "neuro", "neurofibro", "oligo", "onco", "osteo", "papillo", "pilo", "pneumo", "pseudo", "rhabdo", "rhabdomyo", "sarco", "sialo", "terato", "thymo", "thyro", "uro",
+              "xantho", "intra", "inter", "extra", "peri", "para", "micro", "macro", "hyper", "hypo", "multi", "poly", "pauci", "supra", "infra"];
+const COMBSET = new Set(COMB), ALWAYS = new Set(["pseudo", "intra", "extra", "inter", "peri", "para"]);
+const NEAR = new Map();                                                 // combining form -> the words of VOCAB that begin with it
+const COMB_RE = new RegExp("(^|[^a-z0-9])(" + COMB.join("|") + ")(?:[-\\u2010\\u2011]|[ \\t]+)(?!(?:and|not|nor|with|the|for|plus|than|but|versus|nos|type|like|cell|cells)(?![a-z0-9]))(?=([a-z]{3,}))", "g");
 const PREFIX_RE = /(^|[^a-z0-9])(un|bi|pre|sub)[-\u2010\u2011](?=[a-z]{3})/g;   // these join only with a hyphen: "un-differentiated", "pre-malignant"
-function fold(s) {
+function joined(s) {                                                    // each combining form with the word after it as one word: where the keys know that word, a slip of it or it cut short
+  for (let pass = 0; pass < 3; pass++) {                                // "adeno-myo-epithelioma": the inner compound first, then the outer one
+    let pos = 0, changed = false, m;
+    for (;;) {
+      COMB_RE.lastIndex = pos;
+      if (!(m = COMB_RE.exec(s))) break;
+      const end = m.index + m[1].length + m[2].length, both = stem(m[2] + m[3]);
+      if (ALWAYS.has(m[2]) || VOCAB.has(both) || (NEAR.get(m[2]) || []).some(v => slip(both, v) || shortFor(both, v))) { s = s.slice(0, end) + s.slice(m.index + m[0].length); changed = true; }
+      pos = end;                                                        // the hyphen after a form that was left alone may stand in front of the next one
+    }
+    if (!changed) break;
+  }
+  return s;
+}
+function fold(s, join = true) {                                         // join false: the compounds that depend on the words of the keys are left alone
   s = String(s).toLowerCase().normalize("NFKD");                                       // NFKD: full-width letters and ligatures become plain letters
   s = s.replace(/[\u0300-\u036f\u00ad\u200b-\u200d\u2060\ufeff]/g, "");                // accents; soft hyphens and zero-width characters, which a pasted text may carry inside a word
   s = s.replace(/(^|[^a-z0-9])(?:r\/o|rule[sd]? out)(?![a-z0-9])/g, "$1 exclude ");
@@ -405,8 +425,7 @@ function fold(s) {
   s = s.replace(/(^|[^a-z0-9])oe(?=[sd])/g, "$1e");
   s = s.replace(/(^|[^a-z0-9])can[ \t]+not(?![a-z0-9])/g, "$1cannot");
   s = s.replace(/(^|[^a-z0-9])de[-\u2010\u2011](?=differentiat)/g, "$1de");
-  for (let i = 0; i < 3; i++) s = s.replace(COMB_RE, "$1$2");            // "adeno-myo-epithelioma": a compound of several parts
-  return s.replace(PREFIX_RE, "$1$2");
+  return (join ? joined(s) : s).replace(PREFIX_RE, "$1$2");
 }
 function words(s) {
   const t = s.replace(/[^a-z0-9]+/g, " ").split(" ").filter(Boolean), out = [];
@@ -418,7 +437,7 @@ function words(s) {
 function vocabOf(keys) {                                                // the vocabulary of a set of keys: every word of every synonym, 5 letters or longer
   const out = new Set();
   for (const k of keys) for (const part of ["f", "p"]) for (const alt of (k && k[part]) || []) for (const term of alt)
-    for (const syn of term.replace(/^!+/, "").split("|")) for (const w of words(fold(syn))) if (w.length >= 5) out.add(stem(w));
+    for (const syn of term.replace(/^!+/, "").split("|")) for (const w of words(fold(syn, false))) if (w.length >= 5) out.add(stem(w));
   return [...out].sort();
 }
 const isWord = t => /^[a-z0-9]/.test(t);
@@ -505,7 +524,7 @@ function wordHit(x, toks) {
   return toks.some(raw => {
     const t = stem(raw);
     if (t === x) return true;
-    if (COMBSET.has(t)) return false;                                   // "lympho", "pseudo", "hepato" alone are no key word cut short or misspelt
+    if (COMBSET.has(raw)) return false;                                 // "lympho", "pseudo", "hepato" alone are no key word cut short or misspelt ("histios" are histiocytes)
     return shortFor(t, x) || (slip(t, x) && !(t.endsWith("o") && x.startsWith(t)));
   });
 }

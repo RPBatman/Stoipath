@@ -89,12 +89,15 @@ How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same c
   collection, or one of sixteen listed words that would pass as a slip of a key word: "adenoma" is not read as
   "adenocarcinoma", "LGSIL" not as "HGSIL", "satisfactory" not as "unsatisfactory", "typical" not as "atypical",
   "injection" not as "infection".
-- **Compounds**: a compound typed in two parts is one word. A combining form from a list of 68 ("adeno", "pseudo",
-  "lympho", "intra", "micro" ...) is joined to the word that follows it after a hyphen or a space, and "un-", "bi-",
-  "pre-", "sub-" after a hyphen. So "adeno-carcinoma", "muco epidermoid" and "intra-epithelial" are read as their
-  one-word spellings, and a compound is not marked as its second half: "adeno-squamous carcinoma" is no squamous
-  carcinoma, "intra-ductal" is not "ductal", "lympho-epithelial cyst" is no lymphoma. Forms that name a second site
-  beside the first ("tubo-ovarian", "gastro-intestinal") are not on the list: there each half counts.
+- **Compounds**: a compound typed in two parts is one word where the collection knows it as one. A combining form
+  from a list of 67 ("adeno", "lympho", "micro", "neuro" ...) is joined to the word that follows it after a hyphen or
+  a space when the two together are a word of the answer keys (or a slip or short form of one): "adeno-carcinoma",
+  "muco epidermoid", "neuro endo tumour". "pseudo", "intra", "extra", "inter", "peri" and "para" are joined to
+  whatever follows, and "un-", "bi-", "pre-", "sub-" after a hyphen. A compound is then marked as its one-word
+  spelling is, not as its second half: "adeno-squamous carcinoma" is no squamous carcinoma, "intra-ductal" is not
+  "ductal", "pseudo-lymphoma" is no lymphoma. A form in front of a word it does not belong to is left alone ("endo
+  adenocarcinoma" stays an adenocarcinoma), and forms that name a second site beside the first ("tubo-ovarian",
+  "gastro-intestinal") are not on the list: there each half counts. "Microcarcinoma" is read as "micro carcinoma".
 - **Words cut short**: a word cut short stands for the key word when at least six letters and six tenths of it are
   there ("granuloma" for "granulomatous", "thyroidit" for "thyroiditis", "adenocarc." for "adenocarcinoma"). Not
   accepted: a word that stops exactly in front of an ending that names something else (-itis, -oma, -oid, -osum:
@@ -103,7 +106,7 @@ How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same c
   Latin name beside it ("intestinal metaplasia" is not Giardia intestinalis, "follicular lymphoma" is not cystitis
   follicularis), and a combining form on its own ("lympho", "carcino").
 
-  Against the version before, these rules and 41 edited keys move 294 of 2.9 million gradings (every one of the 1,339
+  Against the version before, these rules and 61 edited keys move 294 of 2.9 million gradings (every one of the 1,339
   keys against all 2,168 reference wordings; the rules account for nearly all of them, since few reference wordings
   use the synonyms the keys gained): 257 lose credit they should not have had (76 diagnoses with the word "follicular"
   earned full credit on the one case of cystitis follicularis; "Warthin tumor (cystadeno-lymphoma)" earned credit on 56
@@ -148,9 +151,11 @@ The marking is a set of rules over answer keys, not a reader, and it errs on unu
   cases);
 - a synonym of several words is matched word by word, in any order: "sarcoma like" on the two sarcomatoid carcinoma
   cases also accepts "basal-like carcinoma and sarcoma";
-- a compound whose first part is not on the list of combining forms is read as two words ("cyst-adenoma" earns what
-  "adenoma" earns), and a short form cut exactly in front of -oma, -itis or -oid is refused even where people use it
-  ("hamart.", "mesotheli.").
+- a compound is read as one word only where the keys know it or its first part always joins: "cyst-adenoma" earns what
+  "adenoma" earns, and "micro-abscess" what "abscess" earns. Where one key knows a compound, the others must list it
+  too if it means the same there ("microfollicular" beside "follicular", "endocervicitis" beside "cervicitis");
+- a short form cut exactly in front of -oma, -itis or -oid is refused even where people use it ("hamart.",
+  "mesotheli."), and so is a combining form typed alone ("lympho", "histio"; "histios" are histiocytes).
 
 In practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot.
 

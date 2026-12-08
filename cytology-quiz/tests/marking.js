@@ -71,6 +71,11 @@ const RULES = [
   ['euroc-1703-09', 'myo-epithelial carcinoma', 'full', false], ['euroc-1703-02', 'myo-epithelial carcinoma', 'partial', false], ['euroc-1703-02', 'epithelial-myo-epithelial carcinoma', 'full', false],
   ['cj-17-14', 'un-differentiated carcinoma', 'full', false], ['cj-19-26', 'solid pseudo-papillary neoplasm with cyst formation', 'none', false], ['cj-19-26', 'pseudo, cyst', 'none', false],
   ['bcc-ng06', 'papillary microcarcinoma', 'full', false], ['bcc-ng06', 'papillary micro-carcinoma', 'full', false], ['bcc-ng06', 'micro-papillary carcinoma', 'partial', false],
+  // ... but only where the collection knows the compound: a combining form in front of another word is left alone
+  ['bwisc-0309', 'endo adenocarcinoma', 'full', false], ['bwisc-0146', 'endo adenocarcinoma, HSIL', 'none', true], ['bwisc-0095', 'foamy histios', 'full', false],
+  ['bwisc-0059', 'Tricho. vaginalis', 'full', false], ['euroc-1675-01', 'micro-follicular neoplasm', 'full', false], ['euroc-1675-01', 'microfollicular neoplasm', 'full', false],
+  ['euroc-1853-01', 'endo-cervicitis', 'full', false], ['psatlas-0271', 'pseudo-lymphoma', 'none', false], ['euroc-1695-01', 'cystadeno-lymphoma', 'full', false],
+  ['psatlas-0271', 'Warthin tumor (cystadeno-lymphoma)', 'none', false], ['basel-lung-04', 'adeno-carc.', 'full', false], ['jhu-02', 'neuro endo tumour', 'full', false],
   // short forms people type; a real word beside the key word; English names against Latin exclusions
   ['basel-lung-04', 'adenocarc', 'full', false], ['basel-lung-04', 'Adenocarc.', 'full', false], ['jhu-02', 'neuroendo tumour', 'full', false], ['cj-19-46', 'peritoneal carcinosis', 'none', false],
   ['basel-urine-24', 'follicular cystitis', 'partial', false], ['basel-urine-24', 'chronic cystitis', 'full', false], ['wparis-st07', 'glandular cystitis', 'full', false],

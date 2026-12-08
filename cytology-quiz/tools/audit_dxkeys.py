@@ -158,6 +158,9 @@ def parity():
         "de-differentiated lipo-sarcoma", "micro- and macrofollicular", "micro and macro follicular", "pseudo, cyst", "pseudo - cyst", "pseudo and cyst", "ASC, can not exclude HSIL", "ganglioneuro-blastoma",
         "peritoneal carcinosis", "papillary microcarcinoma", "papillary micro-carcinoma", "follicular cystitis", "glandular cystitis", "myo-epithelial carcinoma", "epithelial-myo-epithelial carcinoma",
         "adeno-myo-epithelioma", "hepatos", "endo and ectocervical cells", "extra-uterine adenocarcinoma", "intra ductal papilloma", "Actinomyces-like organisms", "hyper cellular smear", "pseudo\u2010cyst",
+        "endo adenocarcinoma", "endo adenocarcinoma, HSIL", "histios", "foamy histios", "histio", "Tricho. vaginalis", "micro-follicular neoplasm", "endo-cervicitis", "adeno-carc.", "neuro endo tumour",
+        "pseudo-lymphoma", "cystadeno-lymphoma", "hepato carcinoma", "micro carcinoma", "meso malignant", "extra cells", "micro invasive carcinoma", "pre-malignant cells", "sub acute inflammation",
+        "inter follicular hyperplasia", "para-aortic lymph node, metastatic adeno-carcinoma", "peri and intra ductal papilloma", "lympho", "lymphos", "micro- and macro-follicular",
         "adeno\u2011carcinoma", "malignant Schwann cell tumour", "granular cell tumor (Schwann cell origin)", "giant cell granulomatous thyroiditis", "chronic lymphocytic inflammation", "Graves disease",
         "\uff28\uff33\uff29\uff2c", "\uff2c\uff33\uff29\uff2c\uff0c HSIL", "\ufb01broadenoma", "HSIL\u00a0(CIN\u00a03)", "\u0130nvasive carcinoma", "stra\u00dfe \u03c3\u03c2 carcinoma", "ad\u00e9nocarcinome", "A\u0308denocarcinoma"]
     rnd, work = random.Random(5), []
