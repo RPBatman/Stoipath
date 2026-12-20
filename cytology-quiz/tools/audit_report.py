@@ -145,7 +145,7 @@ def main():
              "and marks only the first of several diagnoses, also when a different diagnosis of the same site or reporting system is written in front of the right one or shares its noun with it "
              "(\"LSIL, HSIL\", \"low- and high-grade squamous intraepithelial lesion\"). The case's own category in front of the diagnosis is skipped; another category of its reporting system there is a different answer. "
              "Every reference diagnosis earns full credit, and no wording of it that the sources use is marked down for naming another finding first. "
-             f"For {sum(1 for k in keys.values() if k.get('cat_is_dx'))} reference diagnoses the diagnosis is the reporting category itself, so the category is not asked again after a correct typed answer. "
+             f"For {sum(1 for k in keys.values() if k.get('cat_is_dx'))} reference diagnoses the diagnosis is the reporting category itself: the category is chosen first on every case, and on these nothing is typed after it. "
              "`tools/dxmatch.py` is the marking program; the quiz page carries the same algorithm, and `tools/audit_dxkeys.py --parity` compares the two.\n")
     R.append("A key is a list of accepted wordings written by a model, not a pathologist's marking. It will sometimes refuse a correct answer worded in a way nobody listed. In practice mode a resident can then mark the answer themselves (recorded as self-marked); "
              "in the weekly challenge they cannot, and take the options for one point instead.\n")
