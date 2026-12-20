@@ -300,6 +300,8 @@ python3 -I tools/scrape_<source>.py              # one per source; see SOURCES.m
 python3 -I tools/build_quiz_data.py              # data/*/cases.jsonl + audit/ -> cases.js and img/; prints counts
                                                  # (audit/category_steps.json, the categories one step apart, is read by both builds)
 python3 -I tools/build_quiz_data.py --no-audit   # the same without the audit's rulings
+python3 -I tools/build_quiz_data.py --help       # (or -h) prints the usage and stops; any other argument the tool does not
+                                                 # know stops it with a message (exit 2) before anything is read or written
 python3 -I tools/package_bundle.py --zip         # standalone folder + zip with only the pictures in use
 python3 -I tools/package_bundle.py out --sources wisc_paris,wisc_milan   # a subset
 python3 -I tools/package_bundle.py --max-px 1600 --zip   # a lighter copy for a team drive (needs Pillow)
@@ -406,7 +408,8 @@ node tests/flow.js                                               # each kind of 
                                                                  # nothing of a later step in the page early; the lock; keys; the weekly challenge and its result line
 node tests/integrity.js                                          # two tabs (a category or typed answer recorded in one stands in the other), skip,
                                                                  # storage refused, leaderboard input of both versions, a rebuilt collection;
-                                                                 # the pairs of category steps in cases.js are those of audit/category_steps.json
+                                                                 # the pairs of category steps in cases.js are those of audit/category_steps.json, and in
+                                                                 # Bethesda (cervical) none joins NILM and AGC (the programme director's decision)
 node tests/marking.js                                            # the marking rules on the page, and cases.js without usable marking tables
                                                                  # or without a usable table of category steps (no partial credit, no error)
 node tests/soak.js 300 7                                         # random walk over 300 cases; nothing marked, recorded or shown before the reference
@@ -416,15 +419,21 @@ node tests/folder.js                                             # opened from a
 node tests/layout.js                                             # wide and short-wide screens: no page scroll, viewer share, submit in view at every step, the
                                                                  # category on the first screen, the rail beside the viewer, the reference scrolled into view, line
                                                                  # length; refit and zoom kept when the viewer changes size; tablets keep the picture in view;
-                                                                 # setup, ranking and results in columns; a double click does not skip the reveal
+                                                                 # setup, ranking and results in columns (attempts at the points the page states, one-step misses
+                                                                 # among them); a double click does not skip the reveal
                                                                  # (QUIZ_PAGE=/path/to/quiz.html tests another copy of the page with this folder's data)
-(cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build (header on one line, viewer size, zoom kept)
+(cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build (header on one line, viewer size, zoom kept;
+                                                                 # the weekly challenge case by case, step by step, up to the first case with a category)
 python3 -I tools/audit_dxkeys.py --parity                        # the page marks typed answers exactly as tools/dxmatch.py
 python3 -I tools/dxmatch.py                                      # the marking rules on their own examples
-python3 -I tools/build_quiz_data.py --selftest                   # also: each kind of faulty entry in the table of category steps is refused
+python3 -I tools/build_quiz_data.py --selftest                   # also: each kind of faulty entry in the table of category steps is refused (a
+                                                                 # "systems" that is a list or a string too); the pairs written into cases.js,
+                                                                 # in the order of audit/category_steps.json
 python3 -I tests/build_noaudit.py /tmp/noaudit && node tests/noaudit.js /tmp/noaudit   # the page on a build without the audit (the table of category steps too)
 python3 -I tests/tools_safety.py                                       # make_demo / package_bundle / build_noaudit never delete or overwrite what they did not make
-                                                                       # and what --max-px makes of pictures made up in the test (skipped without Pillow)
+                                                                       # and what --max-px makes of pictures made up in the test (skipped without Pillow);
+                                                                       # build_quiz_data.py --help / -h prints the usage and stops, and an unknown argument
+                                                                       # stops it with a message, neither reading nor writing anything
 ```
 
 The tests need Node with Playwright and a built `cases.js`.

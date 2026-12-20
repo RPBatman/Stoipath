@@ -148,6 +148,37 @@ def stub_refusals(tmp):
     refused(tmp, "build_noaudit into the project's docs/ holding only a cases.js", tools["build_noaudit"] + ["docs"], proj, tmp)
 
 
+def build_args(tmp):
+    """build_quiz_data.py: --help and -h print the usage and stop; an argument it does not know stops it with a message. Neither reads the
+    table of category steps nor writes anything (tried in a stub project whose data/, img/ and cases.js a build would read or change)."""
+    proj = os.path.join(tmp, "argsproj")
+    for f in ("build_quiz_data.py", "dxmatch.py"):
+        put(os.path.join(proj, "tools", f), open(os.path.join(HERE, "tools", f), encoding="utf-8").read())
+    for d in ("data", "img"):
+        put(os.path.join(proj, d, "keep.txt"))
+    put(os.path.join(proj, "cases.js"))
+    table = os.path.join(proj, "audit", "category_steps.json")
+    put(table, open(os.path.join(HERE, "audit", "category_steps.json"), encoding="utf-8").read())
+    tool = os.path.join(proj, "tools", "build_quiz_data.py")
+    for args, with_table in ((["--help"], True), (["-h"], True), (["--no-audit", "--help"], True), (["--help"], False)):
+        if not with_table and os.path.exists(table):
+            os.remove(table)
+        before = listing(proj)
+        r = run([tool] + args, proj)
+        said = [w for w in ("--plain", "--no-audit", "--selftest", "--help", "-h", "audit/category_steps.json") if w not in r.stdout]
+        check(r.returncode == 0 and not said and r.stdout.lstrip().startswith("Merge data/") and not r.stderr.strip() and listing(proj) == before,
+              f"build_quiz_data.py {' '.join(args)}{'' if with_table else ' (no table of category steps)'}: prints the usage and stops, nothing changed"
+              + (f" (exit {r.returncode}, missing {said}, out {r.stdout.strip()[:80]!r}, err {r.stderr.strip()[-120:]!r})" if r.returncode or said or r.stderr.strip() else ""))
+    for args in (["--bogus"], ["--no-audit", "--plian"], ["help"], ["--help=1"], ["--selftest", "out"]):
+        before = listing(proj)       # still without the table: an unknown argument must stop before it is read
+        r = run([tool] + args, proj)
+        msg = r.stderr.strip().splitlines()
+        bad = [a for a in args if a not in ("--no-audit", "--selftest")]
+        check(r.returncode != 0 and len(msg) == 1 and "unknown argument" in msg[0] and all(a in msg[0] for a in bad) and not r.stdout.strip() and listing(proj) == before,
+              f"build_quiz_data.py {' '.join(args)}: stops with one line naming the unknown argument, nothing read or changed"
+              + ("" if r.returncode and len(msg) == 1 else f" (exit {r.returncode}, out {r.stdout.strip()[-80:]!r}, err {r.stderr.strip()[-160:]!r})"))
+
+
 def load_outdir(tmp):
     """The stub's copy of tools/_outdir.py, for checks that call it directly."""
     spec = importlib.util.spec_from_file_location("stub_outdir", os.path.join(tmp, "proj", "tools", "_outdir.py"))
@@ -610,6 +641,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="tools_safety_")
     try:
         stub_refusals(tmp)
+        build_args(tmp)
         direct_checks(tmp)
         stubbed_runs(tmp)
         real_runs(tmp)

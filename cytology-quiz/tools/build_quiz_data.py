@@ -23,6 +23,8 @@ Usage (run from cytology-quiz/):
   python3 -I tools/build_quiz_data.py --plain      the same without sealing (for debugging)
   python3 -I tools/build_quiz_data.py --no-audit   the same without the audit (the table of category steps is still read)
   python3 -I tools/build_quiz_data.py --selftest   check the category and answer-key rules and the table of category steps
+  python3 -I tools/build_quiz_data.py --help       print this text and stop (also -h)
+An argument not listed here stops the tool with a message before anything is read or written.
 """
 import base64
 import hashlib
@@ -32,6 +34,25 @@ import re
 import shutil
 import sys
 from collections import Counter
+
+OPTIONS = ("--plain", "--no-audit", "--selftest")
+
+
+def check_args(args):
+    """--help or -h prints the usage above and stops; an argument the tool does not know stops it with a message (exit 2).
+    Both happen before anything is read or written."""
+    if "--help" in args or "-h" in args:
+        print(__doc__.strip())
+        sys.exit(0)
+    unknown = [a for a in args if a not in OPTIONS]
+    if unknown:
+        print(f"build_quiz_data.py: unknown argument {' '.join(unknown)} (the options are {', '.join(OPTIONS)}, --help); nothing was read or written",
+              file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    check_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dxmatch as M  # noqa: E402
@@ -1056,6 +1077,7 @@ def build(audit=True):
 
 
 def main():
+    check_args(sys.argv[1:])
     plain = "--plain" in sys.argv
     cases, links, dropped, held = build(audit="--no-audit" not in sys.argv)
     links = public_links(cases, links)
@@ -1268,6 +1290,8 @@ def selftest():
         assert list(load_steps(f)) == ["Paris", "Bethesda (thyroid)", "Milan"], load_steps(f)
         assert refused({"systems": {"Paris": {"pairs": "HGUC"}}}, '"pairs"', "Paris")
         assert refused({"Paris": []}, '"systems"')
+        for not_a_block in ([], ["Paris"], "Paris", [["Paris", {"pairs": []}]], 7):      # "systems" that is no block of systems
+            assert refused({"systems": not_a_block}, '"systems"'), not_a_block
         assert refused("{not json", "not valid JSON")
         try:
             load_steps(os.path.join(tmp, "none.json"))
@@ -1285,6 +1309,25 @@ def selftest():
                     assert False, "the build ran on a faulty table"
                 except SystemExit as e:
                     assert "category steps" in str(e) and "same pair as pair 1" in str(e), e
+            # what write_js puts into cases.js: the pairs of the systems the cases ask, as positions, in the order of the table file
+            # (not sorted, not in the order of the cases); a system without a category question or without pairs is left out
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump({"systems": {"Paris": {"pairs": [["HGUC", "Other malignancies"], ["Suspicious for HGUC (SHGUC)", "HGUC"]]},
+                                       "Bethesda (cervical)": {"pairs": [["NILM", "ASC-US"]]}, "Bethesda (anal)": {"pairs": []},
+                                       "Milan": {"pairs": [["III. AUS", "IVB. SUMP"]]},
+                                       "Bethesda (thyroid)": {"pairs": [["II. Benign", "III. Atypia of undetermined significance (AUS)"]]}}}, fh)
+            asked = [{"reporting_system": "Milan", "answer_category": "III. AUS"}, {"reporting_system": "Bethesda (anal)", "answer_category": "LSIL"},
+                     {"reporting_system": "Bethesda (thyroid)", "answer_category": "II. Benign"}, {"reporting_system": "Bethesda (cervical)", "answer_category": None},
+                     {"reporting_system": "Paris", "answer_category": "HGUC"}]
+            js = os.path.join(tmp, "cases.js")
+            write_js(js, [], [], asked, 0, plain=True)
+            with open(js, encoding="utf-8") as fh:
+                first = fh.readline()
+            assert first.startswith("window.QUIZ_META = ") and first.rstrip().endswith(";"), first[:80]
+            meta = json.loads(first.rstrip()[len("window.QUIZ_META = "):-1])
+            want = [("Paris", [[4, 5], [3, 4]]), ("Milan", [[2, 4]]), ("Bethesda (thyroid)", [[1, 2]])]
+            assert list(meta.get("steps", {}).items()) == want, meta.get("steps")
+            assert list(meta["options"]) == ["Milan", "Bethesda (anal)", "Bethesda (thyroid)", "Paris"] and all(meta["options"][k] == ORDER[k] for k in meta["options"]), meta["options"]
         finally:
             STEPS_FILE = keep
     print("selftest", "FAILED" if bad else "ok")

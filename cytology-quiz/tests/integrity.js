@@ -45,6 +45,11 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
     ok(Object.values(M.steps).flat().every(p => p.length === 2 && p[0] !== p[1]), 'each pair names two different categories');
     const fileOrder = Object.keys(file).filter(s => M.steps[s]);      // "How categories are marked" lists the systems in this order
     ok(JSON.stringify(Object.keys(M.steps)) === JSON.stringify(fileOrder), 'the systems of the table are in the order of the file: ' + Object.keys(M.steps).join(', '));
+    // A decision of the programme director, not a consequence of the table: in Bethesda (cervical) NILM and AGC are not one step apart.
+    // This check is to be changed together with audit/category_steps.json if that decision is ever changed; not otherwise.
+    const CV = 'Bethesda (cervical)', NA = key('NILM', 'Atypical glandular cells (AGC)');
+    ok(!fromFile(CV).includes(NA) && !fromJs(CV).includes(NA),
+      'Bethesda (cervical): NILM and "Atypical glandular cells (AGC)" are not one step apart, as the programme director decided (change this check together with the table only if that decision changes): in the file ' + fromFile(CV).includes(NA) + ', in cases.js ' + fromJs(CV).includes(NA));
   }
   const browser = await chromium.launch();
 
@@ -55,7 +60,14 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   ok((await txt(B, '#caseNo')).includes('Case 1 of 20'), 'both tabs on case 1');
   await answer(A); await finish(A);
   const rec1 = (await ch(A))[wk].done[id1];
-  ok(rec1 && rec1.order === 'cat', 'tab A: case 1 stored');
+  // what tab A answered: the first option as the category, where one is asked; "zzzz qqqq" as the typed diagnosis, where one is asked (not where the category is the diagnosis)
+  {
+    const c1 = byId[id1], h1 = unseal(c1), o1 = c1.cat ? W.QUIZ_META.options[c1.reporting_system] : null, typedAsked = !(c1.cat && h1.cat_is_dx);
+    const want = { order: 'cat', v: 4, chose: o1 ? o1[0] : null, mcOk: o1 ? [h1.answer_category].concat(h1.accept || []).includes(o1[0]) : null,
+                   catIsDx: !!(c1.cat && h1.cat_is_dx), typedOffered: typedAsked, dx: typedAsked ? 'zzzz qqqq' : '', tRes: typedAsked ? 'none' : null };
+    const got = rec1 && Object.fromEntries(Object.keys(want).map(k => [k, rec1[k]]));
+    ok(rec1 && JSON.stringify(got) === JSON.stringify(want), 'tab A: case 1 stored as answered: ' + JSON.stringify(got) + ' expected ' + JSON.stringify(want));
+  }
   // B now knows the reference from A's screen: its first submission, category or typed diagnosis, meets the notice
   if (await B.locator('#btnCat').count()) { const h1 = unseal(byId[id1]); await B.locator('#choices button').nth(Math.max(0, W.QUIZ_META.options[byId[id1].reporting_system].indexOf(h1.answer_category))).click(); await B.click('#btnCat'); }
   else await type(B, ref1);
@@ -72,7 +84,7 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   const boxB = (await B.locator('#txtDx').count()) ? await B.inputValue('#txtDx') : '';
   ok((await txt(B, '#caseNo')).includes('Case 2 of 20') && boxB === '' && st[wk].open[idB2] && !st[wk].open[idB2].tRes && !('cat' in st[wk].open[idB2]),
      'Enter on the notice opens case 2 with nothing chosen or typed and nothing stored: ' + JSON.stringify(st[wk].open[idB2]) + ' box ' + JSON.stringify(boxB));
-  // a category and a typed answer recorded in one tab stand in the other
+  // a category and a typed answer recorded in one tab stand in the other (which branch runs here depends on the week's case 2; section 4b holds both on every run)
   const id2 = nextId(st), ref2 = unseal(byId[id2]).answer_diagnosis;
   await A.click('#btnNext'); await A.waitForFunction(() => document.querySelector('#caseNo').textContent.includes('Case 2 of 20'));
   if (await A.locator('#btnCat').count()) {
@@ -183,9 +195,10 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   ok(left && left.pts === 4 && left.max === 4 && left.qOk[1] === true && left.qOk.slice(2).every(v => v === null), 'a further question submitted before the reload counts, the rest do not: ' + JSON.stringify(left && [left.pts, left.max, left.qOk]));
   await ctx.close();
 
-  console.log('4b. a category locked in one tab stands in the other');
+  console.log('4b. a category and then a typed answer recorded in one tab stand in the other');
   ctx = await browser.newContext();
-  const catOnly = W.CASES.filter(c => c.cat && c.typed === 'key' && !unseal(c).cat_is_dx).map(c => c.id);
+  // cases with a category, a typed step and the source's diagnosis question: a typed answer that misses leaves the case open (at that question), whatever the week draws
+  const catOnly = W.CASES.filter(c => c.cat && c.typed === 'key' && !unseal(c).cat_is_dx && unseal(c).dx_q >= 0).map(c => c.id);
   A = await ctx.newPage(); B = await ctx.newPage(); const e4 = [errsOf(A), errsOf(B)];
   await deaf(B); for (const q of [A, B]) await serve(q, `{ const I = new Set(${JSON.stringify(catOnly)}); window.CASES = window.CASES.filter(c => I.has(c.id)); }`);
   await A.goto(URL); await B.goto(URL); await startCh(A); await startCh(B);
@@ -196,6 +209,16 @@ const startCh = async p => { await p.click('#btnChallenge'); await p.waitForSele
   ok((await B.locator('#choices button.sel').getAttribute('data-v')) === o4[0] && (await txt(B, '#catH')).endsWith('· locked') && (await txt(B, '#caseMsg')).includes('already recorded in another tab'),
     'tab B shows the category of tab A, locked, and says so: ' + await txt(B, '#caseMsg'));
   ok(st[w4].open[c4].cat === o4[0], 'one category stored for the case: ' + st[w4].open[c4].cat);
+  // the typed answer of tab A is stored at once and the case stays open; tab B's own typed answer then meets it and does not replace it
+  ok(await A.locator('#btnTyped').count() > 0 && await B.locator('#btnTyped').count() > 0, 'both tabs go on at the typed diagnosis');
+  await A.fill('#txtDx', 'zzzz qqqq'); await A.click('#btnTyped');
+  st = await ch(A); const oA = st[w4].open[c4] || {};
+  ok(!st[w4].done[c4] && oA.tRes === 'none' && oA.dx === 'zzzz qqqq' && await vis(A, '#stepDx'), 'tab A: the typed answer is stored as soon as it is submitted, and the case stays open: ' + JSON.stringify([oA, !!st[w4].done[c4]]));
+  await B.fill('#txtDx', unseal(byId[c4]).answer_diagnosis); await B.click('#btnTyped');
+  ok((await B.inputValue('#txtDx')) === 'zzzz qqqq' && await B.locator('#txtDx').isDisabled() && (await txt(B, '#typedVerdict')).includes('No match') && (await txt(B, '#caseMsg')).includes('already recorded in another tab'),
+    'tab B shows the typed answer already recorded in tab A, locked, not a second marking: ' + JSON.stringify([await B.inputValue('#txtDx'), await txt(B, '#typedVerdict'), await txt(B, '#caseMsg')]));
+  st = await ch(B); const oB = st[w4].open[c4] || {};
+  ok(!st[w4].done[c4] && oB.tRes === 'none' && oB.dx === 'zzzz qqqq' && oB.cat === o4[0], 'the first typed answer stands in the stored state: ' + JSON.stringify(oB));
   ok(!e4.flat().length, 'no page errors: ' + e4.flat().join(' | '));
   await ctx.close();
 

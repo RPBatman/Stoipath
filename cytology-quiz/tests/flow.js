@@ -210,6 +210,11 @@ async function finish(page) {
   ok((await txt(page, '#btnNoType')).includes('show the answer'), 'pass button says it shows the answer');
   await type(page, x.h.answer_diagnosis);
   ok(await vis(page, '#revealBox') && (await pts(page)) === '3 / 3', 'straight to the reveal with 3 / 3');
+  {
+    const r4 = (await page.evaluate(() => JSON.parse(localStorage.getItem('cytoquiz.attempts.v1') || '[]'))).pop();
+    ok(r4 && r4.id === x.c.id && r4.catNear === null && r4.mcOk === null && r4.chose === null && r4.order === 'cat' && r4.pts === 3 && r4.max === 3,
+      'the record of a case without a category says nothing of one: catNear and mcOk null, not false: ' + JSON.stringify(r4 && [r4.catNear, r4.mcOk, r4.chose, r4.pts, r4.max]));
+  }
   ok(T.errs.length === 0, 'no page errors: ' + T.errs.join(' | ')); await T.ctx.close();
 
   console.log('5. diagnosis question and further questions, one at a time');
@@ -385,16 +390,7 @@ async function finish(page) {
     s0 = await chState();
     if (!(await page.locator('#revealBox').count())) ok(s0[wk].open[cid] && typeof s0[wk].open[cid].cat === 'string' && !('mcOk' in s0[wk].open[cid]), 'the category is stored as soon as it is submitted, with no verdict: ' + JSON.stringify(s0[wk].open));
   }
-  if (await page.locator('#btnTyped').count()) {
-    await type(page, 'zzzz qqqq');
-    s0 = await chState();
-    if (!(await page.locator('#revealBox').count())) {
-      ok(Object.keys(s0[wk].open).length === 1 && s0[wk].open[cid].tRes === 'none', 'typed answer stored as soon as it is submitted');
-      await page.reload(); await page.click('#btnChallenge'); await page.waitForSelector('#vCase:not(.hidden)');
-      ok((await page.inputValue('#txtDx')) === 'zzzz qqqq' && await page.locator('#txtDx').isDisabled(), 'after a reload the typed answer is still locked in');
-      ok(!(await page.locator('#btnTyped').count()), 'no second typed attempt after a reload');
-    }
-  }
+  if (await page.locator('#btnTyped').count()) await type(page, 'zzzz qqqq');     // the typed answer kept at once and across a reload: section 7a, on cases chosen for it
   await finish(page);
   ok(await vis(page, '#revealBox'), 'challenge case finished');
   ok(!(await vis(page, '#selfBox')), 'no self-marking in the challenge');
@@ -438,6 +434,30 @@ async function finish(page) {
   const st3 = await page.evaluate(() => [JSON.parse(localStorage.getItem('cytoquiz.attempts.v1')).length, Object.keys(JSON.parse(localStorage.getItem('cytoquiz.challenge.v2'))[Object.keys(JSON.parse(localStorage.getItem('cytoquiz.challenge.v2')))[0]].done).length]);
   ok(st3[0] === 0 && st3[1] === 1, 'erase clears attempts and keeps the challenge result: ' + st3);
   ok(T.errs.length === 0, 'no page errors: ' + T.errs.join(' | ')); await T.ctx.close();
+
+  console.log('7a. weekly challenge: the typed answer is stored as soon as it is submitted, and stays locked across a reload');
+  {
+    // cases with a category, a typed step and the source's diagnosis question: whatever the week draws, its case 1 has a typed step, and a typed answer that misses leaves it open
+    const ids = all.filter(o => o.c.cat && o.c.typed === 'key' && !o.h.cat_is_dx && o.h.dx_q >= 0).map(o => o.c.id);
+    T = await open(browser, ids); page = T.page;
+    await page.click('#btnChallenge'); await page.waitForSelector('#vCase:not(.hidden)');
+    let s = await chState(); const w = Object.keys(s)[0], id = s[w].ids[0];
+    ok(s[w].ids.length === 20 && s[w].ids.every(i => ids.includes(i)), 'a challenge of 20 cases, all with a typed step: ' + s[w].ids.length);
+    await lockCat(page, byId(id), false);
+    ok(await vis(page, '#btnTyped'), 'case 1 goes on at the typed diagnosis after the category');
+    await type(page, 'zzzz qqqq');
+    s = await chState();
+    ok(!(await page.locator('#revealBox').count()) && await vis(page, '#stepDx'), 'a typed answer that misses leaves the case open, at the source\'s diagnosis question');
+    ok(Object.keys(s[w].open).length === 1 && s[w].open[id] && s[w].open[id].tRes === 'none' && s[w].open[id].dx === 'zzzz qqqq' && !s[w].done[id], 'typed answer stored as soon as it is submitted: ' + JSON.stringify(s[w].open[id]));
+    await page.reload(); await page.click('#btnChallenge'); await page.waitForSelector('#vCase:not(.hidden)');
+    ok((await txt(page, '#caseNo')).includes('Case 1 of 20') && (await page.inputValue('#txtDx')) === 'zzzz qqqq' && await page.locator('#txtDx').isDisabled() && (await txt(page, '#typedVerdict')).includes('No match'),
+      'after a reload the typed answer is still locked in: ' + JSON.stringify([await page.inputValue('#txtDx'), await txt(page, '#typedVerdict')]));
+    ok(!(await page.locator('#btnTyped').count()) && await vis(page, '#stepDx'), 'no second typed attempt after a reload: the case goes on at the diagnosis question');
+    await finish(page);
+    const d = (await chState())[w].done[id];
+    ok(d && d.tRes === 'none' && d.dx === 'zzzz qqqq', 'the record keeps the typed answer of before the reload: ' + JSON.stringify(d && [d.dx, d.tRes]));
+    ok(T.errs.length === 0, 'no page errors: ' + T.errs.join(' | ')); await T.ctx.close();
+  }
 
   console.log('7b. weekly challenge: the category lock across a reload; a case begun on the earlier version');
   const catIds = all.filter(o => o.c.cat && o.c.typed === 'key' && !o.h.cat_is_dx && OPT(o.c.reporting_system).some(v => nearOf(o, v))).map(o => o.c.id);

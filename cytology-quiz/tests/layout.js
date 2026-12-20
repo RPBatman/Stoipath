@@ -288,10 +288,15 @@ async function walkSteps(page, label, cb) {                             // categ
   // cc, dd. setup and results on the whole collection: the start button on the first screen, columns, a results page of moderate length
   {
     const opts = W.QUIZ_META.options || {}, cat = all.filter(o => o.c.cat && (opts[o.c.reporting_system] || []).length).slice(0, 48);
-    const recs = cat.map((o, i) => { const ref = o.h.answer_category, list = opts[o.c.reporting_system], chose = i % 3 ? ref : list[(list.indexOf(ref) + 1) % list.length], mcOk = chose === ref;
-      const tRes = ['full', 'partial', 'none'][i % 3], pts = (mcOk ? 1 : 0) + (tRes === 'full' ? 3 : tRes === 'partial' ? 2 : 0);
-      return { v: 4, order: 'cat', id: o.c.id, t: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString(), mode: 'practice', week: null, system: o.c.reporting_system, ref, organ: o.c.organ_system || null, source: o.c.source,
-               self: null, secs: 60, chose, mcOk, catAuto: false, qOk: [], dxQ: -1, catIsDx: false, keyed: true, typedOffered: true, dx: 'reactive changes', tRes, skipped: false, pts, max: 4, score: pts / 4, catSecs: 10 }; });
+    // records of the present order and weights: category 5 if right, 2 if one step away (catNear), else 0; typed 3, close 2; the maximum 8.
+    // Every third record misses the category: one step away where the table of cases.js has a pair for it (every other such miss), further off otherwise.
+    const stepPairs = W.QUIZ_META.steps || {}, oneStep = (s, a, b) => (stepPairs[s] || []).some(([i, j]) => { const L = opts[s]; return (L[i] === a && L[j] === b) || (L[i] === b && L[j] === a); });
+    const recs = cat.map((o, i) => { const ref = o.h.answer_category, s = o.c.reporting_system, list = opts[s], acc = [ref].concat(o.h.accept || []);
+      const nearV = list.find(v => !acc.includes(v) && acc.some(r => oneStep(s, v, r))), farV = list.find(v => !acc.includes(v) && !acc.some(r => oneStep(s, v, r)));
+      const chose = i % 3 ? ref : (i % 6 === 0 && nearV) || farV || nearV, mcOk = chose === ref, catNear = !mcOk && acc.some(r => oneStep(s, chose, r));
+      const tRes = ['full', 'partial', 'none'][i % 3], pts = (mcOk ? 5 : catNear ? 2 : 0) + (tRes === 'full' ? 3 : tRes === 'partial' ? 2 : 0);
+      return { v: 4, order: 'cat', id: o.c.id, t: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString(), mode: 'practice', week: null, system: s, ref, organ: o.c.organ_system || null, source: o.c.source,
+               self: null, secs: 60, chose, mcOk, catNear, catAuto: false, qOk: [], dxQ: -1, catIsDx: false, keyed: true, typedOffered: true, dx: 'reactive changes', tRes, skipped: false, pts, max: 8, score: pts / 8, catSecs: 10 }; });
     let page = await open(browser, null, { width: 1366, height: 768 });
     const btn = await page.evaluate(() => { const r = document.querySelector('#btnStart').getBoundingClientRect(); return { bottom: Math.round(r.bottom), h: innerHeight }; });
     ok(btn.bottom <= btn.h, `1366x768: "Start practice" is on the first screen (bottom ${btn.bottom} of ${btn.h})`);
@@ -302,6 +307,14 @@ async function walkSteps(page, label, cb) {                             // categ
     const s1 = await side('#pracCard', '#chCard');
     await page.click('#btnStats'); await page.waitForSelector('#vStats:not(.hidden)'); await rest(page);
     const s2 = await side('#catCard', '#orgCard');
+    // the fixture carries the weights the page states on this results page, and the page counts its one-step misses as such
+    const sum = await page.locator('#statsSummary').innerText();
+    const wt = (sum.match(/Points per case: (\d+) for the reporting-system category, (\d+) if it is one step away.*?; (\d+) for a typed diagnosis that matches the reference, (\d+) if close/) || []).slice(1).map(Number);
+    const by = r => wt.length !== 4 ? NaN : (r.mcOk ? wt[0] : r.catNear ? wt[1] : 0) + (r.tRes === 'full' ? wt[2] : r.tRes === 'partial' ? wt[3] : 0);
+    const off = recs.filter(r => r.pts !== by(r) || r.max !== wt[0] + wt[2]), nNear = recs.filter(r => r.catNear).length;
+    const P = recs.reduce((a, r) => a + r.pts, 0), M = recs.reduce((a, r) => a + r.max, 0);
+    ok(wt.length === 4 && !off.length && nNear > 0 && sum.includes(`Points ${P} / ${M}`) && sum.includes(`; ${nNear} more one step away`),
+      `results fixture: points and maximum by the weights the page states (${wt.join(', ')}): ${off.length} of ${recs.length} records differ${off.length ? ', e.g. ' + JSON.stringify([off[0].mcOk, off[0].catNear, off[0].tRes, off[0].pts, off[0].max]) : ''}; ${nNear} one-step misses; ` + (sum.match(/Points [^(]*|Categories:[^.]*\./g) || []).join(' '));
     const gap = await page.evaluate(() => Math.round(document.querySelector('#orgCard').getBoundingClientRect().bottom - document.querySelector('#statsOrgan').getBoundingClientRect().bottom));
     ok(gap <= 40, `1920x1080: the card by organ ends ${gap} px below its table (not stretched to the height of its neighbour)`);
     const h = await page.evaluate(() => document.documentElement.scrollHeight);

@@ -175,22 +175,33 @@ const HALF = 'window.QUIZ_MARK = { vocab: ["adenoma"], rows: { Gynecologic: [{ f
   {
     const TH = 'Bethesda (thyroid)', o = W.QUIZ_META.options[TH];
     const aus = W.CASES.find(c => c.reporting_system === TH && c.cat && !c.mcq && unseal(c).cat_is_dx && unseal(c).answer_category === o[2] && !(unseal(c).accept || []).length);
+    // A page that stops on a table (a step never comes) is a failure of that table, written as such; the test goes on with the next one.
     const steps = async tail => {      // the category that is the diagnosis (thyroid III), answered one step down (II)
       const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } }), page = await ctx.newPage(), errs = [];
+      const r = { li: '', hint: '', pts: '', v: '', how: '', errs, stopped: '' };
       page.on('pageerror', e => errs.push(e.message));
-      await page.route('**/cases.js', r => r.fulfill({ contentType: 'application/javascript', body: SRC + `\n${tail}\nwindow.CASES = window.CASES.filter(c => c.id === ${JSON.stringify(aus.id)});` }));
-      await page.goto(URL);
-      const li = await page.locator('#stepsCatLi').innerText();
-      await page.selectOption('#selN', '0'); await page.click('#btnStart'); await page.waitForSelector('#btnCat');
-      const hint = await page.locator('#catHint').innerText();
-      await page.locator('#choices button').nth(1).click(); await page.click('#btnCat'); await page.waitForSelector('#revealBox');
-      const r = { li, hint, pts: await page.locator('#ptsChip .pts').innerText(), v: await page.locator('#verdicts').innerText() };
-      await page.keyboard.press('ArrowRight'); await page.waitForSelector('#vStats:not(.hidden)');
-      r.how = await page.evaluate(() => { const d = document.querySelector('#catHow'); return d ? d.textContent : ''; });
-      r.errs = errs; await ctx.close(); return r;
+      page.setDefaultTimeout(15000);
+      try {
+        await page.route('**/cases.js', x => x.fulfill({ contentType: 'application/javascript', body: SRC + `\n${tail}\nwindow.CASES = window.CASES.filter(c => c.id === ${JSON.stringify(aus.id)});` }));
+        await page.goto(URL);
+        r.li = await page.locator('#stepsCatLi').innerText();
+        await page.selectOption('#selN', '0'); await page.click('#btnStart'); await page.waitForSelector('#btnCat');
+        r.hint = await page.locator('#catHint').innerText();
+        await page.locator('#choices button').nth(1).click(); await page.click('#btnCat'); await page.waitForSelector('#revealBox');
+        r.pts = await page.locator('#ptsChip .pts').innerText(); r.v = await page.locator('#verdicts').innerText();
+        await page.keyboard.press('ArrowRight'); await page.waitForSelector('#vStats:not(.hidden)');
+        r.how = await page.evaluate(() => { const d = document.querySelector('#catHow'); return d ? d.textContent : ''; });
+      } catch (e) {
+        r.stopped = String(e.message || e).split('\n')[0];
+      } finally {
+        await ctx.close();
+      }
+      return r;
     };
+    const stoppedAt = r => r.stopped ? ` (the case could not be finished: ${r.stopped.slice(0, 100)})` : '';
     const good = await steps('');
-    ok(good.pts === '2 / 5' && good.hint.includes('2 if one step away') && good.li.includes('2 if') && good.how.includes('II. Benign — III. Atypia'), 'with the table: one step away is 2 / 5: ' + JSON.stringify(good).slice(0, 200));
+    ok(!good.stopped && good.pts === '2 / 5' && good.hint.includes('2 if one step away') && good.li.includes('2 if') && good.how.includes('II. Benign — III. Atypia'),
+      'with the table: one step away is 2 / 5' + stoppedAt(good) + ': ' + JSON.stringify(good).slice(0, 200));
     const BAD = [
       ['no table (an earlier build)', 'delete window.QUIZ_META.steps;'], ['a string', 'window.QUIZ_META.steps = "pairs";'], ['a number', 'window.QUIZ_META.steps = 42;'], ['null', 'window.QUIZ_META.steps = null;'],
       ['a list', 'window.QUIZ_META.steps = [[1, 2]];'], ['a position out of range', `window.QUIZ_META.steps[${JSON.stringify(TH)}].push([1, 99]);`],
@@ -205,8 +216,8 @@ const HALF = 'window.QUIZ_MARK = { vocab: ["adenoma"], rows: { Gynecologic: [{ f
     ];
     for (const [what, tail] of BAD) {
       const r = await steps(tail);
-      ok(r.pts === '0 / 5' && !r.v.includes('one step') && !r.hint.includes('one step') && !r.li.includes('one step') && r.how.includes('no table') && !r.errs.length,
-        `${what}: no partial credit and nothing said of one step, no page error: ${JSON.stringify([r.pts, r.v, r.hint.slice(-60), r.errs])}`);
+      ok(!r.stopped && r.pts === '0 / 5' && !r.v.includes('one step') && !r.hint.includes('one step') && !r.li.includes('one step') && r.how.includes('no table') && !r.errs.length,
+        `damaged table "${what}": no partial credit and nothing said of one step, no page error${stoppedAt(r)}: ${JSON.stringify([r.pts, r.v, r.hint.slice(-60), r.errs])}`);
     }
   }
   await browser.close();
