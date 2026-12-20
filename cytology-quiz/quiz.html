@@ -4,17 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cytopathology interpretation self-assessment</title>
-<meta name="claude:search" content="A cytopathology self-assessment quiz for pathology residents. Each case shows history and zoomable cytology images; you type a diagnosis for three points or take it from the options for one, answer the source's further questions, then see the reference answer, teaching images, discussion and source credit. A weekly challenge gives everyone the same cases, with a result line for a leaderboard, and a results page tracks accuracy by category with confusion matrices. Also called a cytology unknowns quiz or slide self-test.">
+<meta name="description" content="A cytopathology self-assessment quiz for pathology residents. Each case shows history and zoomable cytology images; you choose the reporting category (five points, two if it is one step away), then type the diagnosis for three points or take it from the options for one, then see the reference and answer the source's further questions, then see the teaching images, discussion and source credit. A weekly challenge gives everyone the same cases, with a result line for a leaderboard, and a results page tracks accuracy by category with confusion matrices. Also called a cytology unknowns quiz or slide self-test.">
 <style>
   :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#dedcd6; --acc:#3d5a80;
           --ok:#2e7d4f; --okbg:#e3f2e8; --bad:#b3261e; --badbg:#fbe6e4; --part:#8a6d00; --partbg:#fff4cc; }
   * { box-sizing:border-box; }
   body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:#22303f; color:#fff; padding:10px 20px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
-  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header { background:#22303f; color:#fff; padding:6px 16px; display:flex; gap:12px; align-items:center; min-height:44px; }
+  header h1 { font-size:16px; margin:0; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   header .sp { flex:1; }
-  header button { background:transparent; color:#fff; border:1px solid #ffffff55; }
-  main { max-width:1280px; margin:0 auto; padding:18px; }
+  header button { background:transparent; color:#fff; border:1px solid #ffffff55; min-height:30px; padding:3px 10px; flex:none; }
+  #hdrProgress { white-space:nowrap; }
+  main { max-width:1280px; margin:0 auto; padding:16px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
   h2 { font-size:18px; margin:0 0 10px; } h3 { font-size:15px; margin:14px 0 6px; } h4 { font-size:14px; margin:10px 0 4px; }
   button { font:inherit; padding:7px 14px; border-radius:7px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; min-height:36px; }
@@ -27,30 +28,37 @@
   label.ck { display:flex; gap:6px; align-items:baseline; font-size:14px; padding:1px 0; }
   label.ck .n { color:var(--mute); font-size:12px; margin-left:auto; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .case { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr); gap:16px; }
-  .case > div:first-child { position:sticky; top:10px; align-self:start; }
-  @media (max-width:900px) { .case { grid-template-columns:minmax(0,1fr); } .case > div:first-child { position:static; } .viewer { height:min(52vh,560px) !important; } }
+  .case { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
   /* Pictures cannot be selected, dragged or long-pressed: the viewer box takes every pointer event and thumbnails are backgrounds. */
-  .viewer { background:#111; border-radius:10px; position:relative; height:min(68vh,720px); overflow:hidden; cursor:grab; touch-action:none;
+  .viewer { background:#111; border-radius:10px; position:relative; height:min(55vh,75vw); height:min(55dvh,75vw); overflow:hidden; cursor:grab; touch-action:none;
             user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   .viewer img { position:absolute; left:0; top:0; transform-origin:0 0; max-width:none; color:#ddd; pointer-events:none; user-select:none; -webkit-user-drag:none; -webkit-touch-callout:none; }
   .vtools { position:absolute; right:8px; top:8px; display:flex; gap:6px; z-index:2; }
   .vtools button { background:#000a; color:#fff; border-color:#fff4; padding:4px 10px; }
   .verr { position:absolute; inset:0; display:flex; flex-direction:column; gap:10px; align-items:center; justify-content:center; color:#eee; text-align:center; padding:16px; z-index:1; cursor:default; }
   .vinfo { position:absolute; left:8px; bottom:6px; color:#ddd; font-size:12px; background:#0008; padding:2px 6px; border-radius:4px; }
-  .thumbs { display:flex; gap:6px; margin-top:8px; overflow-x:auto; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
-  .thumbs .th { flex:none; width:86px; height:64px; padding:0; border-radius:5px; border:2px solid transparent; background:#111 center/cover no-repeat; opacity:.75; position:relative; }
+  .thumbs { display:flex; gap:6px; margin-top:6px; overflow-x:auto; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  .thumbs:empty { display:none; }
+  .thumbs .th { flex:none; width:72px; height:54px; padding:0; border-radius:5px; border:2px solid transparent; background:#111 center/cover no-repeat; opacity:.75; position:relative; }
   .thumbs .th.on { border-color:var(--acc); opacity:1; }
   .thumbs .th.post::after { content:"teaching"; position:absolute; left:0; right:0; bottom:0; font-size:10px; line-height:14px; color:#fff; background:#000a; text-align:center; }
-  .meta dt { font-weight:600; font-size:12px; color:var(--mute); text-transform:uppercase; letter-spacing:.03em; margin-top:8px; }
-  .meta dd { margin:2px 0 0; }
-  .choices { display:grid; gap:6px; margin:6px 0 10px; }
-  .choices button { text-align:left; }
+  dl.meta { display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:10px; row-gap:2px; margin:6px 0 0; }
+  .meta dt { font-weight:600; font-size:12px; color:var(--mute); margin:0; padding-top:2px; }
+  .meta dd { margin:0; }
+  .meta button.more { min-height:0; padding:0 8px; font-size:12px; margin-top:2px; }
+  .choices { display:grid; gap:4px; margin:6px 0 8px; }
+  .choices button { text-align:left; padding:5px 10px; min-height:34px; }
   .choices button.sel { border-color:var(--acc); box-shadow:0 0 0 2px var(--acc) inset; outline:2px solid var(--acc); outline-offset:-2px; }   /* the outline survives forced colours */
   .choices button.right { background:var(--okbg); border-color:var(--ok); }
   .choices button.wrong { background:var(--badbg); border-color:var(--bad); }
+  .choices button.wrong.near { background:var(--partbg); border-color:var(--part); }
   .choices button .mk { font-weight:600; font-size:12px; margin-left:8px; white-space:nowrap; }
   .choices.locked button { cursor:default; }
+  #choices.locked:not(.marked) button:not(.sel) { display:none; }      /* a locked category shows only the choice until the reveal */
+  #actBar { border-top:1px solid var(--line); margin-top:10px; padding-top:8px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }   /* the step's buttons and those that leave the case share a row where they fit */
+  #actBar > .msg { flex-basis:100%; margin:0; } #actBar > .msg:empty { min-height:0; }
+  #actBar > #leaveBtns { margin-left:auto; gap:6px; } #leaveBtns button { padding:4px 10px; font-size:13px; min-height:32px; }
+  ol.steps { margin:4px 0 10px; padding-left:20px; }
   .srcq { margin:8px 0 12px; } .srcq .q { font-weight:600; font-size:14px; }
   input[type=text] { width:100%; font:inherit; font-size:16px; padding:9px 10px; border-radius:7px; border:1px solid var(--line); }
   input[type=text]:focus-visible, button:focus-visible, textarea:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
@@ -62,24 +70,99 @@
   .msg { color:var(--bad); min-height:1.2em; margin:6px 0 0; }
   .note { background:#eef2f7; border:1px solid #cfd9e6; border-radius:8px; padding:8px 12px; font-size:13px; margin:8px 0; }
   .disc { white-space:pre-wrap; max-height:340px; overflow:auto; font-size:14px; }
+  .card p, .card li, .note { max-width:68ch; }
+  #meta, #steps, #actBar { max-width:66ch; }                        /* readable lines where the answer card is as wide as the screen */
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th,td { border:1px solid var(--line); padding:4px 7px; text-align:left; }
   th { background:#f0efea; }
   td.num { text-align:right; font-variant-numeric:tabular-nums; }
   .cm td.diag { background:var(--okbg); font-weight:600; }
+  .cm td.near { background:var(--partbg); }
+  #catHow { column-span:all; margin-top:6px; }                         /* the pairs across the card, not inside one column of the summary */
+  #catHow .catsys { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap:4px 24px; }
+  #catHow ul.catpairs { margin:4px 0 8px; padding-left:18px; }
   .bar { height:6px; background:#eee; border-radius:3px; overflow:hidden; }
   .bar > i { display:block; height:100%; background:var(--acc); }
   .hidden { display:none !important; }
-  .banner { background:#fff8e1; border:1px solid #f0d98c; border-radius:8px; padding:8px 12px; font-size:13px; margin-bottom:16px; }
+  .banner { background:#fff8e1; border:1px solid #f0d98c; border-radius:8px; padding:8px max(12px, calc(100% - 72ch)) 8px 12px; font-size:13px; margin-bottom:16px; }   /* the box is as wide as the page, its lines are not */
   details > summary { cursor:pointer; font-weight:600; }
   a { color:var(--acc); }
   kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 4px; font-size:12px; background:#fafafa; color:var(--ink); }
+  /* Wide screens: the case fills the window below the header, the picture takes what the answer column leaves, and the column scrolls by itself. */
+  @media (min-width:1100px) {
+    body.v-case { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+    body.v-case main { max-width:none; width:100%; flex:1; min-height:0; padding:12px; display:flex; flex-direction:column; }
+    body.v-case #vCase { flex:1; min-height:0; display:flex; flex-direction:column; }
+    body.v-case .banner { margin-bottom:12px; }
+    body.v-case #takenBox { margin:0; }
+    .case { flex:1; min-height:0; grid-template-columns:minmax(0,1fr) clamp(380px,30vw,560px); }
+    .vcol { display:flex; min-height:0; }
+    .vcol .viewer { flex:1; min-width:0; height:auto; }
+    .vcol .thumbs { order:-1; flex:none; flex-direction:column; width:88px; margin:0; padding:6px 0; overflow-x:hidden; overflow-y:auto; align-items:center;
+                    background:#111; border-radius:10px 0 0 10px; border-right:1px solid #333; }      /* the rail is part of the dark picture box */
+    .vcol:has(.thumbs:not(:empty)) .viewer { border-radius:0 10px 10px 0; }
+    .vcol .thumbs .th.on { border-color:#a9c1e4; }
+    #meta, #steps, #actBar { max-width:none; }
+    .meta .hist:not(.open) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+    .acol { min-height:0; overflow-y:auto; overscroll-behavior:contain; scroll-padding-bottom:90px; }
+    .acol > .card { margin:0; min-height:100%; display:flex; flex-direction:column; padding-bottom:0; }
+    #steps { flex:1 0 auto; }
+    #actBar { position:sticky; bottom:0; background:var(--card); padding-bottom:10px; z-index:2; }
+    .disc { max-height:none; overflow:visible; }
+    body:not(.v-case) main { max-width:none; }
+    #vSetup:not(.hidden) { display:grid; grid-template-columns:minmax(0,1fr) clamp(340px,28vw,640px); grid-template-areas:"prac ch" "prac link" "lb lb" "ban ban"; grid-template-rows:auto 1fr auto auto; gap:16px; align-items:start; }
+    #vSetup:has(#chCard.hidden):has(#linkCard.hidden) { grid-template-columns:minmax(0,1fr); grid-template-areas:"prac" "ban"; }   /* nothing for the right column */
+    #vSetup > .card, #vSetup > .banner { margin:0; }
+    #pracCard { grid-area:prac; } #chCard { grid-area:ch; } #linkCard { grid-area:link; } #lbCard { grid-area:lb; } #vSetup > .banner { grid-area:ban; }
+    #vSetup label.ck { max-width:34em; }                                  /* a count stays near its label in a wide column */
+    #vSetup .grid3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    #vSetup fieldset { max-height:max(220px, calc(100vh - 330px)); }
+    #linkCard { contain:size; min-height:min(440px, 70vh); align-self:stretch; display:flex; flex-direction:column; }   /* the list takes the height the practice card leaves, and scrolls */
+    #linkList { flex:1; min-height:0; max-height:none !important; }
+    #vStats:not(.hidden) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:start; }
+    #vStats > .card { margin:0; }
+    #sumCard, #chResultCard, #cmCard, #missCard, #csvCard { grid-column:1/-1; }
+    #statsMissed .tscroll { max-height:max(300px, 55vh); overflow:auto; }          /* a long list scrolls in its card; its heading row stays */
+    #statsMissed .tscroll tr:first-child th { position:sticky; top:0; z-index:1; }
+    #statsCM { display:grid; grid-template-columns:repeat(auto-fit,minmax(400px,1fr)); gap:12px 24px; }
+    #statsCM > .cmsys.wide { grid-column:1/-1; }
+    #statsCM h3 { margin-top:4px; }
+    #statsSummary { column-width:60ch; column-gap:32px; }              /* the summary fills a wide card in columns of readable lines */
+    #statsSummary > * { break-inside:avoid; margin-top:0; }
+  }
+  @media (min-width:1600px) { #choices.many { grid-template-columns:1fr 1fr; } }
+  @media (min-width:1800px) { body { font-size:16px; } }
+  /* Tablets, and laptop windows narrowed by zoom: the picture stays on screen while the answers scroll under it, and the history sits beside the steps. */
+  @media (min-width:768px) and (max-width:1099px) {
+    html { scroll-padding-top:calc(40dvh + 76px); }                    /* what is scrolled into view is not left under the picture */
+    .vcol { position:sticky; top:0; z-index:3; background:var(--bg); padding-bottom:6px; }
+    .vcol .viewer { height:40vh; height:40dvh; }
+    .acol > .card { display:grid; grid-template-columns:minmax(200px,1fr) minmax(0,2fr); grid-template-rows:auto auto 1fr; column-gap:20px; align-items:start; }
+    .acol > .card > .row:first-child { grid-column:1/-1; }
+    #meta { grid-column:1; grid-row:2 / span 2; grid-template-columns:minmax(0,1fr); position:sticky; top:calc(40dvh + 84px); max-height:calc(60dvh - 100px); overflow-y:auto; }   /* the history stays beside the steps as they scroll */
+    .meta dd { margin-bottom:4px; }
+    #steps, #actBar { grid-column:2; }
+  }
+  @media (min-width:768px) and (max-width:1099px) and (min-height:900px) {
+    html { scroll-padding-top:calc(42dvh + 76px); }
+    #meta { top:calc(42dvh + 84px); max-height:calc(58dvh - 100px); }
+    .vcol .viewer { height:42vh; height:42dvh; }
+  }
+  @media (max-width:767px) {
+    main { padding:10px; }
+    header { padding:6px 10px; gap:4px 8px; flex-wrap:wrap; }
+    header h1 { font-size:13px; line-height:1.2; flex:1 1 0; white-space:normal; } header h1 .long { display:none; } header .sp { display:none; }
+    header button { font-size:13px; padding:3px 8px; }
+    #hdrProgress { order:5; flex-basis:100%; font-size:12px; }
+    #hdrProgress:empty { display:none; }
+    .viewer { height:min(52vh,100vw); height:min(52dvh,100vw); }
+  }
   @media print { .viewer, .thumbs { display:none !important; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Cytopathology interpretation self-assessment</h1>
+  <h1>Cytopathology <span class="long">interpretation </span>self-assessment</h1>
   <span class="sp"></span>
   <span id="hdrProgress" class="small"></span>
   <button id="btnHome">Setup</button>
@@ -107,14 +190,22 @@
           The check code catches typing slips and casual edits; it cannot stop a determined cheat, because this page marks answers on the participant's own device.</p>
         <textarea id="lbIn" rows="4" spellcheck="false" aria-label="Result lines"></textarea>
         <div class="row" style="margin-top:6px"><button id="btnBoard">Rank</button><span class="small muted" id="lbMsg"></span></div>
-        <div id="lbOut" style="margin-top:8px; overflow-x:auto"></div>
       </details>
     </div>
-    <div class="card">
+    <div class="card hidden" id="lbCard"><h2>Ranking</h2><div id="lbOut" style="overflow-x:auto"></div></div>
+    <div class="card" id="pracCard">
       <h2>Practice set</h2>
-      <p class="small muted">You see the history and the cytology images first. <b>Step 1:</b> type the diagnosis: 3 points if it matches the reference, 2 if it is close.
-        <b>Step 2:</b> the options, where the case has them: the diagnosis is worth 1 point from there, and nothing is asked twice.
-        <b>Step 3:</b> the source's further questions, 1 point each. Captions, teaching images (histology, immunostains, labelled figures), the discussion and the source appear only at the end.</p>
+      <p class="small muted">You see the history and the cytology images first.</p>
+      <ol class="steps small muted">
+        <li id="stepsCatLi">Choose the reporting-system category, where the case has one, and submit it: 5 points, 2 if it is one step away from the reference category or from an alternative the source accepts (ASC-US for LSIL, say). It is locked and marked at the end of the case.</li>
+        <li>Type the diagnosis: 3 points if it matches the reference, 2 if it is close; if you cannot, the source's options give 1. Where the category is itself the diagnosis (HSIL, a Milan category), nothing is typed: the category's points are what the case is worth.</li>
+        <li>The reference answer, then the source's further questions one at a time, 1 point each. Captions, teaching images, the discussion and the source come at the end.</li>
+      </ol>
+      <div class="row" style="margin-bottom:10px">
+        <label>Cases: <select id="selN"><option>10</option><option selected>20</option><option>40</option><option>80</option><option value="0">All matching</option></select></label>
+        <span class="small" id="matchCount"></span>
+        <button class="primary" id="btnStart">Start practice</button>
+      </div>
       <div class="grid3">
         <fieldset id="fsSource"><legend>Source</legend></fieldset>
         <fieldset id="fsOrgan"><legend>Organ / site</legend></fieldset>
@@ -122,15 +213,12 @@
       </div>
       <h3>Options</h3>
       <div class="row">
-        <label>Cases: <select id="selN"><option>10</option><option selected>20</option><option>40</option><option>80</option><option value="0">All matching</option></select></label>
         <label class="ck"><input type="checkbox" id="ckMCOnly"> Only cases with a reporting-system category</label>
         <label class="ck"><input type="checkbox" id="ckKeyOnly"> Only cases whose typed diagnosis is marked automatically</label>
         <label class="ck"><input type="checkbox" id="ckUnseen"> Prefer cases I have not attempted</label>
         <label class="ck"><input type="checkbox" id="ckMissed"> Only cases where I dropped points</label>
         <label class="ck"><input type="checkbox" id="ckTimed"> Show timer</label>
       </div>
-      <p class="small" id="matchCount"></p>
-      <div class="row"><button class="primary" id="btnStart">Start practice</button></div>
       <p class="msg small" id="setupMsg" role="status"></p>
     </div>
     <div class="card" id="linkCard">
@@ -142,14 +230,14 @@
     <div class="banner">For education only. Not for diagnosis. Images and case text are the property of their sources; each case shows its source's credit line and a link to the original page after you answer.</div>
   </section>
 
-  <!-- CASE -->
+  <!-- CASE: each step is put into #steps from its template when it is reached, so nothing of a later step is in the page before -->
   <section id="vCase" class="hidden">
     <div class="card hidden" id="takenBox" role="status">
       <p id="takenMsg" style="margin-top:0"></p>
       <div class="row"><button class="primary" id="btnTaken">Continue <kbd>→</kbd></button></div>
     </div>
     <div class="case" id="caseBody">
-      <div>
+      <div class="vcol">
         <div class="viewer" id="viewer">
           <img id="mainImg" alt="" draggable="false">
           <div class="vtools"><button id="zIn" title="Zoom in (+)">+</button><button id="zOut" title="Zoom out (−)">−</button><button id="zFit" title="Fit (0)">Fit</button><button id="z100" title="Actual pixels">1:1</button></div>
@@ -157,88 +245,81 @@
           <div class="vinfo" id="vinfo"></div>
         </div>
         <div class="thumbs" id="thumbs"></div>
-        <div id="captions" class="small muted hidden" style="margin-top:8px"></div>
       </div>
-      <div>
+      <div class="acol" id="acol">
         <div class="card">
           <div class="row small muted"><span id="caseNo"></span><span class="sp" style="flex:1"></span><span id="timer"></span></div>
           <dl class="meta" id="meta"></dl>
-
-          <div id="stepType">
-            <h3 id="typeH">Step 1 · Name the diagnosis</h3>
-            <p class="small muted" id="typeHint"></p>
-            <input type="text" id="txtDx" maxlength="140" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your diagnosis" aria-labelledby="typeH">
-            <div class="row" style="margin-top:8px" id="typeBtns">
-              <button class="primary" id="btnTyped">Submit diagnosis <kbd>Enter</kbd></button>
-              <button id="btnNoType">I cannot name it</button>
-            </div>
-            <div id="typedVerdict" role="status"></div>
-          </div>
-
-          <div id="stepDx" class="hidden">
-            <h3 id="dxH">Step 2 · Choose from the options</h3>
-            <div id="catBox"><h4 id="mcLabel">Category</h4><div class="choices" id="choices"></div></div>
-            <div id="dxQs"></div>
-            <div class="row" id="dxBtns"><button class="primary" id="btnDx">Commit answer <kbd>Enter</kbd></button></div>
-          </div>
-
-          <div id="refBox" class="reveal hidden">
-            <div id="verdicts" role="status"></div>
-            <h3>Reference answer</h3>
-            <div id="refCat"></div>
-            <div id="refDx" style="font-weight:600"></div>
-            <div id="refSrc" class="small muted"></div>
-            <div id="yourDx" class="small muted"></div>
-          </div>
-
-          <div id="stepFollow" class="hidden">
-            <h3>Further questions from the source</h3>
-            <p class="small muted">1 point each. The teaching images and the discussion follow.</p>
-            <div id="followQs"></div>
-            <div class="row" id="followBtns"><button class="primary" id="btnFollow">Commit answers <kbd>Enter</kbd></button><button id="btnNoFollow">Leave them out</button></div>
-          </div>
-
-          <p class="msg small" id="caseMsg" role="status"></p>
-          <div class="row" id="leaveBtns"><button id="btnSkip">Skip case</button><button id="btnEnd2">Finish session</button></div>
-
-          <div id="revealBox" class="hidden">
-            <div class="reveal">
-              <div id="selfBox" class="hidden">
-                <h4 id="selfH"></h4>
-                <div class="row" id="selfGrade">
-                  <button data-g="2">Same diagnosis</button>
-                  <button data-g="1">Close</button>
-                  <button data-g="0">Wrong</button>
-                </div>
-                <p class="small muted">Answers you mark yourself are flagged as self-marked in your results. The weekly challenge has none.</p>
-              </div>
-              <div id="withheld" class="small"></div>
-              <div id="postNote" class="note hidden"></div>
-              <div id="notes"></div>
-              <h3 id="discH">Discussion</h3>
-              <div class="disc" id="disc"></div>
-              <p class="small muted" id="credit"></p>
-            </div>
-            <div class="row" style="margin-top:10px"><button class="primary" id="btnNext">Next case <kbd>→</kbd></button><button id="btnEnd">Finish</button></div>
+          <div id="steps"></div>
+          <div id="actBar">
+            <p class="msg small" id="caseMsg" role="status"></p>
+            <div class="row" id="leaveBtns"><button id="btnSkip">Skip case</button><button id="btnEnd2">Finish session</button></div>
           </div>
         </div>
       </div>
     </div>
   </section>
+  <template id="tplCat"><div id="stepCat"><h3 id="catH"></h3><p class="small muted" id="catHint"></p><div class="choices" id="choices" role="group" aria-labelledby="catH"></div></div></template>
+  <template id="tplCatBtns"><div class="row steprow" id="catBtns"><button class="primary" id="btnCat">Submit category <kbd>Enter</kbd></button></div></template>
+  <template id="tplType"><div id="stepType">
+    <h3 id="typeH"></h3>
+    <p class="small muted" id="typeHint"></p>
+    <input type="text" id="txtDx" maxlength="140" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your diagnosis" aria-labelledby="typeH">
+    <div id="typedVerdict" role="status"></div>
+  </div></template>
+  <template id="tplTypeBtns"><div class="row steprow" id="typeBtns"><button class="primary" id="btnTyped">Submit diagnosis <kbd>Enter</kbd></button><button id="btnNoType">I cannot name it</button></div></template>
+  <template id="tplDx"><div id="stepDx"><h3 id="dxH"></h3><div id="dxQs"></div></div></template>
+  <template id="tplDxBtns"><div class="row steprow" id="dxBtns"><button class="primary" id="btnDx">Submit answer <kbd>Enter</kbd></button></div></template>
+  <template id="tplRef"><div id="refBox" class="reveal">
+    <div id="verdicts" role="status"></div>
+    <h3>Reference answer</h3>
+    <div id="refCat"></div>
+    <div id="refDx" style="font-weight:600"></div>
+    <div id="refSrc" class="small muted"></div>
+    <div id="yourDx" class="small muted"></div>
+  </div></template>
+  <template id="tplFollow"><div id="stepFollow">
+    <h3>Further questions from the source</h3>
+    <p class="small muted">1 point each, one at a time. The teaching images and the discussion follow.</p>
+    <p class="small" id="followN"></p>
+    <div id="followQs"></div>
+  </div></template>
+  <template id="tplFollowBtns"><div class="row steprow" id="followBtns"><button class="primary" id="btnFollow">Submit answer <kbd>Enter</kbd></button><button id="btnNoFollow">Leave the rest out</button></div></template>
+  <template id="tplReveal"><div id="revealBox">
+    <div class="reveal">
+      <div id="selfBox" class="hidden">
+        <h4 id="selfH"></h4>
+        <div class="row" id="selfGrade">
+          <button data-g="2">Same diagnosis</button>
+          <button data-g="1">Close</button>
+          <button data-g="0">Wrong</button>
+        </div>
+        <p class="small muted">Answers you mark yourself are flagged as self-marked in your results. The weekly challenge has none.</p>
+      </div>
+      <div id="withheld" class="small"></div>
+      <div id="postNote" class="note hidden"></div>
+      <div id="notes"></div>
+      <div id="captions" class="small muted hidden"></div>
+      <h3 id="discH">Discussion</h3>
+      <div class="disc" id="disc"></div>
+      <p class="small muted" id="credit"></p>
+    </div>
+  </div></template>
+  <template id="tplNextBtns"><div class="row steprow" id="nextBtns"><button class="primary" id="btnNext">Next case <kbd>→</kbd></button><button id="btnEnd">Finish</button></div></template>
 
   <!-- RESULTS -->
   <section id="vStats" class="hidden">
-    <div class="card"><h2 id="statsTitle">Performance</h2><div id="statsSummary"></div></div>
+    <div class="card" id="sumCard"><h2 id="statsTitle">Performance</h2><div id="statsSummary"></div></div>
     <div class="card hidden" id="chResultCard"><h2>Challenge result line</h2>
       <p class="small muted">Add a name, copy the line and send it to whoever keeps the leaderboard.</p>
       <div class="row"><label>Name or initials: <input type="text" id="chName" maxlength="24" autocomplete="off" style="width:14em"></label></div>
       <textarea id="chResultArea" readonly rows="2" style="margin-top:8px" aria-label="Result line"></textarea>
       <div class="row"><button id="btnCopyResult">Copy result line</button><span class="small muted" id="copyMsg" role="status"></span></div></div>
-    <div class="card"><h2>By reporting-system category</h2><div id="statsCat" style="overflow-x:auto"></div></div>
-    <div class="card"><h2>Confusion matrices (rows: reference, columns: your answer)</h2><div id="statsCM"></div></div>
-    <div class="card"><h2>By organ / site</h2><div id="statsOrgan"></div></div>
-    <div class="card"><h2>Cases where you dropped points</h2><div id="statsMissed" style="overflow-x:auto"></div></div>
-    <div class="card"><div class="row"><button id="btnCSV">Export attempts (CSV)</button><button id="btnCopyCSV">Copy as CSV</button><button id="btnReset">Erase my attempt history</button><span class="small muted" id="csvMsg" role="status"></span></div>
+    <div class="card" id="catCard"><h2>By reporting-system category</h2><div id="statsCat" style="overflow-x:auto"></div></div>
+    <div class="card" id="orgCard"><h2>By organ / site</h2><div id="statsOrgan" style="overflow-x:auto"></div></div>
+    <div class="card" id="cmCard"><h2>Confusion matrices (rows: reference, columns: your answer)</h2><div id="statsCM"></div></div>
+    <div class="card" id="missCard"><h2>Cases where you dropped points</h2><div id="statsMissed" style="overflow-x:auto"></div></div>
+    <div class="card" id="csvCard"><div class="row"><button id="btnCSV">Export attempts (CSV)</button><button id="btnCopyCSV">Copy as CSV</button><button id="btnReset">Erase my attempt history</button><span class="small muted" id="csvMsg" role="status"></span></div>
       <textarea id="csvArea" class="hidden" readonly rows="4" style="margin-top:8px" aria-label="Attempts as CSV"></textarea></div>
   </section>
 </main>
@@ -253,6 +334,31 @@ const byId = Object.fromEntries(CASES.map(c => [c.id, c]));
 const OPTIONS = META.options || {};                                   // reporting system -> its categories, in order
 const LS = "cytoquiz.attempts.v1", LSC = "cytoquiz.challenge.v2", LSN = "cytoquiz.name.v1", LSP = "cytoquiz.lostpics.v1";
 const P_TYPED = 3, P_CLOSE = 2, P_OPTION = 1, CH_N = 20;
+const P_CAT = 5, P_NEAR = 2;                                          // a category: the reference or an accepted alternative, or one step away from one of them
+// Categories one step apart, per reporting system, as positions in its option list (cases.js, from audit/category_steps.json).
+// A missing or damaged table gives no partial credit and no error: the whole table is set aside at the first fault.
+const STEPS = (() => {
+  try {
+    const t = META.steps, out = {};
+    if (!t || typeof t !== "object" || Array.isArray(t) || Object.keys(t).length > 64) return null;
+    for (const [s, pairs] of Object.entries(t)) {
+      const o = OPTIONS[s], n = Array.isArray(o) ? o.length : 0;
+      if (n < 2 || !Array.isArray(pairs) || pairs.length > n * (n - 1) / 2) return null;
+      const set = new Set();
+      for (const p of pairs) {
+        if (!Array.isArray(p) || p.length !== 2 || !p.every(i => Number.isInteger(i) && i >= 0 && i < n && typeof o[i] === "string") || p[0] === p[1]) return null;
+        set.add(o[p[0]] + "\n" + o[p[1]]); set.add(o[p[1]] + "\n" + o[p[0]]);
+      }
+      out[s] = { set, pairs: pairs.map(p => [o[p[0]], o[p[1]]]) };
+    }
+    return out;
+  } catch (e) { return null; }
+})();
+const stepsOf = s => STEPS && Object.prototype.hasOwnProperty.call(STEPS, s) && STEPS[s].pairs.length ? STEPS[s] : null;
+// one step away: not itself right, and a pair of the table with the reference category or with an alternative the source accepts
+const oneStep = (system, v, refs) => { const t = stepsOf(system); return !!t && typeof v === "string" && !refs.includes(v) && refs.some(r => t.set.has(v + "\n" + r)); };
+const STEPS_ANY = !!STEPS && Object.keys(STEPS).some(stepsOf);
+if (!STEPS_ANY) document.querySelector("#stepsCatLi").textContent = `Choose the reporting-system category, where the case has one, and submit it: ${P_CAT} points. It is locked and marked at the end of the case.`;
 const LET = "ABCDEFGHIJKLMNOP";
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -342,7 +448,7 @@ const maxOf = r => r.max != null ? r.max : 1;
 const dropped = r => ptsOf(r) < maxOf(r);
 let session = null; // {mode, ids, i, results:[], week}
 
-function show(v) { for (const id of ["vSetup","vCase","vStats"]) $("#"+id).classList.toggle("hidden", id !== v); window.scrollTo(0,0); }
+function show(v) { for (const id of ["vSetup","vCase","vStats"]) $("#"+id).classList.toggle("hidden", id !== v); document.body.classList.toggle("v-case", v === "vCase"); window.scrollTo(0,0); }   // on a wide screen the case view fills the window
 
 /* dxmatch:start */
 /* Marking of a typed diagnosis against a case's answer key; the same algorithm as tools/dxmatch.py (tools/audit_dxkeys.py --parity compares the two).
@@ -640,7 +746,7 @@ const chN = Math.min(CH_N, Math.floor(chEligible.length / 4));      // never mor
 const chBuilt = week => chSets[week] ??= chEligible.map(id => [mix(fnv(week + "|" + id)), id]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).slice(0, chN).map(x => x[1]);
 // A set that has been opened is kept for the week (ids in the stored state), so that a newer copy of the collection cannot swap cases under someone who has begun.
 const chSet = week => { const p = chGet(week).ids, kept = Array.isArray(p) ? p.filter(id => chIsEligible.has(id)) : []; return kept.length ? kept : chBuilt(week); };
-// State per week: done = finished cases; open = cases already seen (time first opened, typed answer once committed), so that a reload cannot buy a second look.
+// State per week: done = finished cases; open = cases already seen (time first opened, category and typed answer once submitted), so that a reload cannot buy a second look.
 let CH = load(LSC, {});
 if (!isObj(CH)) CH = {};
 function chGet(week) {
@@ -659,7 +765,7 @@ function renderChallenge() {
   if (!chOn) { $("#chCard").classList.add("hidden"); return; }
   const w = isoWeek(), s = chGet(w), ids = chSet(w), n = ids.filter(id => s.done[id]).length;
   $("#chText").textContent = `Week ${w}: ${ids.length} cases, the same for everyone who opens this quiz this week, one attempt each. ` +
-    `Typed diagnoses are marked automatically (${P_TYPED} points, ${P_CLOSE} if close, ${P_OPTION} from the options); nothing is self-marked, and the source of a case stays hidden until you have answered. ` +
+    `The category comes first (${P_CAT} points${STEPS_ANY ? `, ${P_NEAR} if one step away` : ""}), then the diagnosis, marked automatically (${P_TYPED} points, ${P_CLOSE} if close, ${P_OPTION} from the options); nothing is self-marked, and the source of a case stays hidden until you have answered. ` +
     `The clock of a case starts when it first opens. These cases stay out of practice sets until you have done them. ` + (n ? `You have done ${n} of ${ids.length}.` : "");
   $("#chNoStore").classList.toggle("hidden", storageOK);
   $("#btnChallenge").textContent = n === 0 ? "Start this week's challenge" : n < ids.length ? "Resume" : "Done for this week";
@@ -691,49 +797,64 @@ function chTaken() {
   return true;
 }
 // Result line and leaderboard. The check code is a plain hash: it catches slips and casual edits only.
-const checkCode = s => fnv("cq1:" + s).toString(16).toUpperCase().padStart(8, "0").slice(0, 6);
+// Lines of the earlier version (diagnosis before category) carry the "cq1:" code; lines of this version carry " v2" and the "cq2:" code, and the two are ranked apart.
+const hex6 = h => h.toString(16).toUpperCase().padStart(8, "0").slice(0, 6);
+const checkCode = s => hex6(fnv("cq1:" + s));
+const checkCode2 = s => hex6(fnv("cq2:" + s));
 const setCode = ids => checkCode("set:" + ids.slice().sort().join(",")).slice(0, 4);     // tells whoever ranks the lines which cases a line is about
+const orderOf = r => r.order === "cat" ? "cat" : "dx";                // records without an order were made before the category came first
+const nearOf = r => orderOf(r) === "cat" && !r.mcOk && r.catNear === true;   // a one-step miss that earned its points; records without catNear, and the earlier order (no partial credit), have none
+const dxRight = r => r.tRes === "full" || (orderOf(r) === "cat" && !!r.catIsDx && r.mcOk === true);   // the category that is the diagnosis names it
 function resultLine(week) {
   const L = chResults(week), pts = L.reduce((s, r) => s + ptsOf(r), 0), max = L.reduce((s, r) => s + maxOf(r), 0), secs = L.reduce((s, r) => s + (r.secs || 0), 0);
   const name = $("#chName").value.replace(/[|#\r\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 24) || "anonymous";
-  const body = `Cytology weekly challenge ${week} | ${name} | ${pts}/${max} points | ${L.length}/${chSet(week).length} cases | ${L.filter(r => r.tRes === "full").length} named unaided | ` +
-    `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} | set ${setCode(chSet(week))}${storageOK ? "" : " | not saved"}`;   // "not saved": the browser kept nothing, so a reload gave a fresh attempt
-  return `${body} | #${checkCode(body)}`;
+  const mc = L.filter(r => r.mcOk != null), mixed = L.some(r => orderOf(r) === "dx");   // a week begun on the earlier version says so
+  const body = `Cytology weekly challenge ${week} v2 | ${name} | ${pts}/${max} points | ${L.length}/${chSet(week).length} cases | ${mc.filter(r => r.mcOk === true).length}/${mc.length} categories right | ` +
+    `${L.filter(dxRight).length} diagnoses right | ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} | set ${setCode(chSet(week))}${mixed ? " | mixed order" : ""}${storageOK ? "" : " | not saved"}`;   // "not saved": the browser kept nothing, so a reload gave a fresh attempt
+  return `${body} | #${checkCode2(body)}`;
 }
 const RE_LINE = /Cytology weekly challenge (\d{4}-W\d{2}) \| ([^|]{1,40}) \| (\d+)\/(\d+) points \| (\d+)\/(\d+) cases \| (\d+) named unaided \| (\d+):(\d\d) \| set ([0-9A-Fa-f]{4})( \| not saved)? \| #([0-9A-Fa-f]{6})/g;
+const RE_LINE2 = /Cytology weekly challenge (\d{4}-W\d{2}) v2 \| ([^|]{1,40}) \| (\d+)\/(\d+) points \| (\d+)\/(\d+) cases \| (\d+)\/(\d+) categories right \| (\d+) diagnoses right \| (\d+):(\d\d) \| set ([0-9A-Fa-f]{4})( \| mixed order)?( \| not saved)? \| #([0-9A-Fa-f]{6})/g;
+const VER = { v2: [0, "category first"], mixed: [1, "mixed"], v1: [2, "earlier version"] };
+function readLine(m, v2) {      // one result of either version, as a row of the table
+  const body = m[0].slice(0, m[0].lastIndexOf(" | #")), g = v2 ? m.slice(1) : [m[1], m[2], m[3], m[4], m[5], m[6], null, null, m[7], m[8], m[9], m[10], null, m[11], m[12]];
+  const r = { ver: v2 ? (g[12] ? "mixed" : "v2") : "v1", week: g[0], name: g[1].trim(), pts: +g[2], max: +g[3], n: +g[4], total: +g[5], cat: v2 ? `${g[6]} / ${g[7]}` : "–", full: +g[8],
+              secs: +g[9] * 60 + +g[10], kept: !g[13], sent: 1, ok: (v2 ? checkCode2 : checkCode)(body) === g[14].toUpperCase(), same: !chOn || g[11].toUpperCase() === setCode(chBuilt(g[0])) };
+  return r;
+}
 function board() {
   const lines = $("#lbIn").value.split(/\r?\n/).map(l => l.trim()).filter(Boolean), rows = new Map();
   let bad = 0, found = 0;
   const better = (a, b) => (a.ok - b.ok || a.n - b.n || a.pts - b.pts || b.secs - a.secs) >= 0 ? a : b;       // a line that checks out, then more cases, more points, less time
   for (const l of lines) {
-    const ms = [...l.matchAll(RE_LINE)];
+    const ms = [...l.matchAll(RE_LINE)].map(m => [m, false]).concat([...l.matchAll(RE_LINE2)].map(m => [m, true])).sort((a, b) => a[0].index - b[0].index);
     // also a second result on the same line that does not parse: the phrase left over outside the results that were read (a name may contain it)
-    if (!ms.length || /weekly challenge/i.test(ms.reduceRight((t, m) => t.slice(0, m.index) + " " + t.slice(m.index + m[0].length), l))) bad++;
-    for (const m of ms) {
+    if (!ms.length || /weekly challenge/i.test(ms.reduceRight((t, [m]) => t.slice(0, m.index) + " " + t.slice(m.index + m[0].length), l))) bad++;
+    for (const [m, v2] of ms) {
       found++;
-      const body = m[0].slice(0, m[0].lastIndexOf(" | #")), name = m[2].trim();
-      const r = { week: m[1], name, pts: +m[3], max: +m[4], n: +m[5], total: +m[6], full: +m[7], secs: +m[8] * 60 + +m[9], kept: !m[11], sent: 1,
-                  ok: checkCode(body) === m[12].toUpperCase(), same: !chOn || m[10].toUpperCase() === setCode(chBuilt(m[1])) };
-      const key = name.toLowerCase() === "anonymous" ? m[0] : r.week + "|" + name.toLowerCase();                // lines without a name are never merged with each other
+      const r = readLine(m, v2);
+      const key = r.name.toLowerCase() === "anonymous" ? m[0] : r.week + "|" + r.ver + "|" + r.name.toLowerCase();   // lines without a name are never merged with each other
       const old = rows.get(key);
       if (!old) rows.set(key, r); else { const keep = better(old, r); keep.sent = old.sent + 1; rows.set(key, keep); }
     }
   }
   const valid = r => r.ok && r.same;
-  const R = [...rows.values()].sort((a, b) => b.week.localeCompare(a.week) || valid(b) - valid(a) || b.pts - a.pts || a.secs - b.secs || a.name.localeCompare(b.name));
+  const R = [...rows.values()].sort((a, b) => b.week.localeCompare(a.week) || VER[a.ver][0] - VER[b.ver][0] || valid(b) - valid(a) || b.pts - a.pts || a.secs - b.secs || a.name.localeCompare(b.name));
   const rep = R.filter(r => r.sent > 1).length;
   $("#lbMsg").textContent = `${R.length} result${R.length === 1 ? "" : "s"}` + (bad ? `, ${bad} line${bad === 1 ? "" : "s"} not recognised` : "") +
     (rep ? `, ${found - R.length} repeated line${found - R.length === 1 ? "" : "s"} left out (the most complete line of a name is kept)` : "");
   let rank = 0, seen = 0, prev = null;
-  $("#lbOut").innerHTML = R.length ? `<table><tr><th>Week</th><th>#</th><th>Name</th><th>Points</th><th>Cases</th><th>Named unaided</th><th>Time</th><th>Check</th></tr>` + R.map(r => {
-    if (!prev || prev.week !== r.week) { rank = 0; seen = 0; prev = null; }
+  $("#lbOut").innerHTML = R.length ? `<table><tr><th>Week</th><th>Order</th><th>#</th><th>Name</th><th>Points</th><th>Cases</th><th>Categories right</th><th>Diagnoses right</th><th>Time</th><th>Check</th></tr>` + R.map(r => {
+    if (!prev || prev.week !== r.week || prev.ver !== r.ver) { rank = 0; seen = 0; prev = null; }       // each week and each version is ranked on its own
     let no = "–";                                               // only lines that check out, about this copy's cases, are ranked; equal results share a rank
     if (valid(r)) { seen++; if (!prev || !valid(prev) || prev.pts !== r.pts || prev.secs !== r.secs) rank = seen; no = rank; }
     prev = r;
     const notes = [!r.ok ? `<b style="color:var(--bad)">line was altered</b>` : !r.same ? `<b style="color:var(--bad)">other case set</b>` : "ok",
       r.kept ? "" : "not saved (could be a repeat attempt)", r.sent > 1 ? `${r.sent} lines sent` : ""].filter(Boolean).join(" · ");
-    return `<tr><td>${esc(r.week)}</td><td class="num">${no}</td><td>${esc(r.name)}</td><td class="num">${r.pts} / ${r.max}</td><td class="num">${r.n} / ${r.total}</td><td class="num">${r.full}</td>` +
+    return `<tr><td>${esc(r.week)}</td><td class="small">${VER[r.ver][1]}</td><td class="num">${no}</td><td>${esc(r.name)}</td><td class="num">${r.pts} / ${r.max}</td><td class="num">${r.n} / ${r.total}</td><td class="num">${r.cat}</td><td class="num">${r.full}</td>` +
       `<td class="num">${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, "0")}</td><td>${notes}</td></tr>`; }).join("") + `</table>` : "";
+  $("#lbCard").classList.toggle("hidden", !R.length);           // the ranking takes the width of the page, below the setup
+  if (R.length) $("#lbCard").scrollIntoView({ behavior:"smooth", block:"nearest" });
 }
 
 /* ---------- setup ---------- */
@@ -835,11 +956,13 @@ viewer.addEventListener("dblclick", e => { if (e.target.closest(".vtools,.verr")
 for (const el of [viewer, $("#thumbs")]) for (const ev of ["contextmenu", "dragstart", "copy", "selectstart"]) el.addEventListener(ev, e => e.preventDefault());
 $("#zIn").onclick = () => zoomAt(1.4); $("#zOut").onclick = () => zoomAt(1/1.4); $("#zFit").onclick = fit;
 $("#z100").onclick = () => { const r = viewer.getBoundingClientRect(); zoomAt(1/V.s, r.width/2, r.height/2); };
-window.addEventListener("resize", () => {                       // keep the zoom and the centre when the window changes (a phone keyboard opening, a rotation)
+// Keep the zoom and the centre when the viewer changes size: the window resized (a phone keyboard opening, a rotation), the thumbnail rail appearing, a banner.
+new ResizeObserver(() => {
   if ($("#vCase").classList.contains("hidden")) return;
-  if (V.fit) return fit();
-  const r = viewer.getBoundingClientRect(); V.x += (r.width - V.w)/2; V.y += (r.height - V.h)/2; V.w = r.width; V.h = r.height; applyT();
-});
+  const r = viewer.getBoundingClientRect(); if (!r.width || !r.height) return;
+  if (V.fit || !V.w) return fit();
+  V.x += (r.width - V.w)/2; V.y += (r.height - V.h)/2; V.w = r.width; V.h = r.height; applyT();
+}).observe(viewer);
 function showImage(k) {
   S.k = k; img.alt = `Image ${k+1} of ${S.imgs.length}`; $("#vErr").classList.add("hidden");
   img.removeAttribute("src"); img.src = S.imgs[k].file;        // set afresh, so that "Try again" asks for the picture again
@@ -849,21 +972,23 @@ function drawThumbs() {
   $("#thumbs").innerHTML = S.imgs.length > 1 ? S.imgs.map((im, k) =>
     `<button class="th${im.post ? " post" : ""}${k === S.k ? " on" : ""}" data-k="${k}" style="background-image:url('${encodeURI(im.file).replace(/'/g, "%27")}')" aria-label="Image ${k+1}${im.post ? " (teaching image)" : ""}"></button>`).join("") : "";
 }
-$("#postNote").onclick = e => {                                         // to the first teaching picture
-  if (!e.target.closest("#toPost")) return;
+function toPost(e) {                                                    // to the first teaching picture
   e.preventDefault();
   const k = S.imgs.findIndex(im => im.post), strip = $("#thumbs"), th = strip.children[k];
   if (k < 0) return;
   showImage(k);
-  if (th) strip.scrollLeft += th.getBoundingClientRect().left - strip.getBoundingClientRect().left;   // its thumbnail to the start of the strip
+  if (th) { const a = th.getBoundingClientRect(), b = strip.getBoundingClientRect(); strip.scrollLeft += a.left - b.left; strip.scrollTop += a.top - b.top; }   // its thumbnail to the start of the strip or the rail
   viewer.scrollIntoView({ behavior:"smooth", block:"nearest" });       // moves nothing while the viewer is in sight; in a frame the outer page moves too
-};
+}
 $("#thumbs").onclick = e => { const b = e.target.closest(".th"); if (b) { showImage(+b.dataset.k); if (e.detail > 0) b.blur(); } };   // focus stays free for Enter, as with the options
 $(".vtools").addEventListener("click", e => { const b = e.target.closest("button"); if (b && e.detail > 0) b.blur(); });
 
 /* ---------- case ----------
-   Stages: "type" (name the diagnosis) -> "dx" (category and the source's diagnosis question, unless the typed answer already settled them)
-           -> reference answer -> "follow" (the source's further questions) -> "done" (teaching images, captions, discussion, source). */
+   Stages: "cat" (the reporting category: submitted, then locked, marked only with the reference) -> "type" (name the diagnosis)
+           -> "dx" (the source's diagnosis question, unless the typed answer or the category already settled it) -> reference answer
+           -> "follow" (the source's further questions, one at a time) -> "done" (teaching images, captions, discussion, source).
+   Each stage is put into the page from its template when it is reached. A weekly-challenge case begun on the earlier version of the page,
+   whose typed answer was recorded before any category, is finished in that order (S.order "dx"). */
 let cur = null, S = null, timerH = null;
 const say = m => { $("#caseMsg").textContent = m || ""; };
 function header() {
@@ -872,6 +997,17 @@ function header() {
 }
 const qHtml = (q, i) => `<div class="srcq"><div class="q">${esc(q.question || "Question " + (i + 1))}</div><div class="choices" data-q="${i}">` +
   q.options.map((o, k) => `<button data-k="${k}">${LET[k]}. ${esc(o)}</button>`).join("") + `</div></div>`;
+const fine = () => matchMedia("(pointer:fine)").matches;
+const accepted = v => [S.h.answer_category].concat(S.h.accept || []).includes(v);   // the reference category or an alternative the source accepts
+const near = v => oneStep(cur.reporting_system, v, [S.h.answer_category].concat(S.h.accept || []));   // one step away from one of them (not itself right)
+const into = el => el.scrollIntoView({ behavior:"smooth", block:"nearest" });
+function put(tpl) { const el = $("#" + tpl).content.firstElementChild.cloneNode(true); $("#steps").appendChild(el); return el; }   // a step joins the page
+function setRow(tpl) {                                          // the buttons of the step in front, above the buttons that leave the case
+  $$("#actBar .steprow").forEach(r => r.remove());
+  if (tpl) $("#actBar").insertBefore($("#" + tpl).content.firstElementChild.cloneNode(true), $("#leaveBtns"));
+  S.rowAt = performance.now();                                  // a double click's second click must not land on the new row's button
+  $("#btnSkip").textContent = S.catLocked || S.tRes ? "Skip the rest" : "Skip case";   // what was submitted keeps its points
+}
 function renderCase() {
   if (session.mode === "challenge") {                           // a case finished in another tab or window is not offered again
     const done = chGet(session.week).done;
@@ -884,61 +1020,126 @@ function renderCase() {
     if (session.mode === "challenge" || session.results.some(Boolean)) return endSession();
     home(); $("#setupMsg").textContent = "That case belongs to this week's challenge. Answer it there first."; return;
   }
-  show("vCase"); $("#takenBox").classList.add("hidden"); $("#caseBody").classList.remove("hidden");
+  show("vCase"); $("#takenBox").classList.add("hidden"); $("#caseBody").classList.remove("hidden"); $("#acol").scrollTop = 0;   // a new case starts at the top of its column
   const c = cur = byId[session.ids[session.i]], h = H(c);
   const qs = Array.isArray(h.choices) ? h.choices : [];
   const dxQ = Number.isInteger(h.dx_q) && h.dx_q >= 0 && h.dx_q < qs.length ? h.dx_q : -1;
   const cat = !!c.cat && !!h.answer_category && (OPTIONS[c.reporting_system] || []).length >= 2;
-  S = { h, step:"type", typed:"", tRes:null, choice:null, catAuto:false, showCat:false, qs, ans: qs.map(() => null), dxQ, cat,
-        // Asked before the reference answer: the questions up to the diagnosis question. Without one, the source's questions wait until the category is
-        // answered (their wording can give it away); a case with no category question asks them first. The rest are follow-up questions.
-        before: qs.map((_, i) => dxQ >= 0 ? i <= dxQ : !cat),
-        shown: qs.map(() => false), warned:false, skipped:false, followDone:false, first:false, rec:null, t0: Date.now(), k:0, imgs: c.pre.map(f => ({ file:f })),
-        keys: c.typed === "key" && isObj(h.dx_keys) ? h.dx_keys : null, typedOffered: c.typed === "key" || c.typed === "self" };
+  S = { h, step:null, order:"cat", typed:"", tRes:null, tSkip:false, choice:null, catAuto:false, catLocked:false, catSecs:null, catDx:false, qs, ans: qs.map(() => null), put: qs.map(() => false), dxQ, cat,
+        // Asked before the reference answer: the source's questions up to its diagnosis question. The others mostly presuppose the diagnosis: they come after it, one at a time.
+        before: qs.map((_, i) => dxQ >= 0 && i <= dxQ), shown: qs.map(() => false), fl: [], fq: 0, n: 0, nCat: 0,
+        warned:false, skipped:false, followDone:false, first:false, rec:null, t0: Date.now(), k:0, imgs: c.pre.map(f => ({ file:f })),
+        keys: c.typed === "key" && isObj(h.dx_keys) ? h.dx_keys : null, typedOffered:false };
   const ch = session.mode === "challenge";
+  let st = null;
   if (ch) {                                                     // a case that was opened before resumes where it was left, on its first clock
-    const o = chGet(session.week).open, st = isObj(o[c.id]) ? o[c.id] : (o[c.id] = { t0: Date.now() });
-    S.t0 = st.t0 || Date.now(); chPut();
-    if (st.tRes) { S.typed = st.dx || ""; S.tRes = st.tRes; S.first = !!st.first; }
+    const o = chGet(session.week).open;
+    st = isObj(o[c.id]) ? o[c.id] : (o[c.id] = { t0: Date.now() });
+    S.t0 = st.t0 || Date.now();
+    if (cat && (st.order === "dx" || (st.tRes && !("cat" in st)))) { S.order = "dx"; st.order = "dx"; }   // begun on the earlier version: it ends in that order
+    chPut();
+    if (st.tRes) { S.typed = st.dx || ""; S.tRes = st.tRes; S.first = !!st.first; S.tSkip = !!st.tSkip; }
+    if (cat && typeof st.cat === "string" && st.cat !== "(skipped)") { S.choice = st.cat; S.catLocked = true; S.catSecs = Number.isFinite(st.catSecs) ? st.catSecs : null; }
   }
+  S.catDx = S.order === "cat" && cat && !!h.cat_is_dx;          // the category is the diagnosis: chosen from the options, it is not typed as well
+  S.typedOffered = (c.typed === "key" || c.typed === "self") && !S.catDx;
   const total = ch ? chSet(session.week).length : session.ids.length;
   const no = ch ? chResults(session.week).length + 1 : session.i + 1;
   $("#caseNo").textContent = `${ch ? "Weekly challenge · " : ""}Case ${no} of ${total}`;
-  header(); say("");
+  header();
   drawThumbs(); showImage(0);
-  $("#captions").classList.add("hidden");
   const hist = c.history ? c.history + (c.history_cut ? " (Part of the history is withheld until you answer.)" : "") : c.history_cut ? "Withheld until you answer." : "Not provided.";
   const rows = [["Specimen", c.specimen], ["Site", c.organ_system], ["Preparation", c.preparation], ["Stain", c.stain], ["Clinical history", hist], ["Question", c.question],
                 ["Images", `${S.imgs.length}${c.n_post ? ` now, ${c.n_post} more after you answer` : ""}`]];
-  $("#meta").innerHTML = rows.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
-  $("#txtDx").value = ""; $("#txtDx").disabled = false;
-  $("#typedVerdict").innerHTML = ""; $("#typeBtns").classList.remove("hidden");
-  for (const id of ["stepDx", "refBox", "stepFollow", "revealBox"]) $("#" + id).classList.add("hidden");
-  for (const id of ["choices", "dxQs", "followQs", "verdicts"]) $("#" + id).innerHTML = "";          // nothing of the previous case may be marked again
-  $("#leaveBtns").classList.remove("hidden"); $("#dxBtns").classList.remove("hidden"); $("#followBtns").classList.remove("hidden"); $("#btnSkip").textContent = "Skip case";
-  $("#stepType").classList.toggle("hidden", !S.typedOffered);
-  const later = S.cat || qs.length;
-  $("#typeHint").textContent = S.keys ? `${P_TYPED} points if it matches the reference, ${P_CLOSE} if it is close.` + (S.dxQ >= 0 || (S.cat && h.cat_is_dx) ? ` From the options it is worth ${P_OPTION}.` : "") + " Give one diagnosis: of several, only the first counts."
-    : "This case has no answer key for typed diagnoses: you compare your answer with the reference yourself afterwards.";
-  $("#btnNoType").textContent = later ? "I cannot name it: show the options" : "I cannot name it: show the answer";
+  $("#meta").innerHTML = rows.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>` + (k === "Clinical history" ? `<div class="hist">${esc(v)}</div><button class="more hidden" id="histMore">Show all</button>` : esc(v)) + `</dd>`).join("");
+  $("#steps").innerHTML = ""; $("#leaveBtns").classList.remove("hidden"); say("");      // nothing of the previous case stays
   clearInterval(timerH); $("#timer").textContent = "";
   if (ch || $("#ckTimed").checked) { const tick = () => { const s = Math.round((Date.now()-S.t0)/1000); $("#timer").textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; }; tick(); timerH = setInterval(tick, 500); }
-  if (!S.typedOffered) return goDx();
-  if (S.tRes) { lockTyped(); return goDx(); }
-  if (matchMedia("(pointer:fine)").matches) $("#txtDx").focus();
+  if (st && st.skip) {                                          // skipped in another tab or window before it was recorded: straight to the reference
+    if (S.cat && S.catLocked) addCat();
+    if (S.typedOffered && S.tRes && !S.tSkip) addType();
+    return showRef(true);
+  }
+  histFit(); advance(true);
+}
+// On a wide screen a long history is cut to a few lines, so that the question is on the first screen; the whole of it is one click away.
+function histFit() {
+  const d = $("#meta .hist"); if (!d) return;
+  $("#histMore").textContent = d.classList.contains("open") ? "Show less" : "Show all";
+  $("#histMore").classList.toggle("hidden", !d.classList.contains("open") && d.scrollHeight <= d.clientHeight + 1);
+}
+addEventListener("resize", () => { if (S && !$("#vCase").classList.contains("hidden")) histFit(); });
+// Enters the first step not yet answered; the steps already answered stay on the page, locked.
+function advance(first) {
+  for (const k of S.order === "cat" ? ["cat", "type"] : ["type", "cat"]) {
+    if (k === "cat") {
+      S.catAuto = S.order === "dx" && S.cat && S.tRes === "full" && !!S.h.cat_is_dx;   // earlier order: naming the diagnosis named the category
+      if (!S.cat || S.catAuto) continue;
+      if (!$("#stepCat")) addCat();
+      if (!S.catLocked) { S.step = "cat"; S.warned = false; setRow("tplCatBtns"); if (!first) into($("#stepCat")); return; }
+    } else {
+      if (!S.typedOffered) continue;
+      if (!$("#stepType")) addType();
+      if (!S.tRes) {
+        S.step = "type"; setRow("tplTypeBtns");
+        $("#btnNoType").textContent = S.before.some(Boolean) || (S.order === "dx" && S.cat) ? "I cannot name it: show the options" : "I cannot name it: show the answer";
+        if (fine()) $("#txtDx").focus({ preventScroll: !!first }); else if (!first) into($("#stepType"));   // a new case is read from the top of its history
+        return;
+      }
+    }
+  }
+  goDx();
+}
+function addCat() {
+  const o = OPTIONS[cur.reporting_system];
+  put("tplCat"); S.nCat = ++S.n;
+  // the same for every case of a system (also where the category is the diagnosis), so it tells nothing about this one
+  $("#catHint").textContent = S.order === "cat" ? `${cur.reporting_system}. Choose one and submit it: ${P_CAT} points${stepsOf(cur.reporting_system) ? `, ${P_NEAR} if one step away` : ""}. It is then locked and marked at the end of the case.`
+    : `${cur.reporting_system}. Choose one and submit it. It is then locked and marked at the end of the case.`;
+  $("#choices").classList.toggle("many", o.length >= 8);
+  $("#choices").innerHTML = o.map((v, k) => `<button data-v="${esc(v)}">${k < 9 ? `<kbd>${k+1}</kbd> ` : ""}${esc(v)}</button>`).join("");
+  showCat();
+}
+function showCat() {                                            // heading, choice and lock of the category step
+  $("#catH").textContent = `Step ${S.nCat} · Reporting category` + (S.catLocked ? " · locked" : "");
+  $("#choices").classList.toggle("locked", S.catLocked);
+  $$("#choices button").forEach(b => { const on = S.choice != null && b.dataset.v === S.choice; b.classList.toggle("sel", on); b.setAttribute("aria-pressed", on); if (S.catLocked) b.setAttribute("aria-disabled", "true"); });
+}
+function addType() {
+  put("tplType");
+  $("#typeH").textContent = `Step ${++S.n} · Name the diagnosis`;
+  $("#typeHint").textContent = S.keys ? `${P_TYPED} points if it matches the reference, ${P_CLOSE} if it is close.` + (S.dxQ >= 0 || (S.order === "dx" && S.cat && S.h.cat_is_dx) ? ` From the options it is worth ${P_OPTION}.` : "") +
+      (S.cat ? " Name the diagnosis itself, not the category." : "") + " Give one diagnosis: of several, only the first counts."
+    : "This case has no answer key for typed diagnoses: you compare your answer with the reference yourself afterwards.";
+  if (S.tRes) lockTyped();
 }
 function lockTyped() {
-  $("#txtDx").value = S.typed; $("#txtDx").disabled = true; $("#typeBtns").classList.add("hidden");
+  $("#txtDx").value = S.typed; $("#txtDx").disabled = true;
   $("#typedVerdict").innerHTML = S.tRes === "full" ? `<span class="verdict v-ok">Matches the reference diagnosis · +${P_TYPED}</span>`
     : S.tRes === "partial" ? `<span class="verdict v-part">Close to the reference diagnosis · +${P_CLOSE}</span>`
     : S.tRes === "none" ? `<span class="verdict v-bad">No match with the reference diagnosis</span>`
     : S.tRes === "ungraded" ? `<span class="small muted">Recorded. You will compare it with the reference yourself.</span>` : "";
 }
+function chOpen() { const o = chGet(session.week).open; return isObj(o[cur.id]) ? o[cur.id] : (o[cur.id] = { t0: S.t0 }); }
+function commitCat() {
+  if (S.step !== "cat" || chTaken()) return;
+  if (session.mode === "challenge") {                           // a category already recorded for this case (in another tab or window) stands
+    const st = chGet(session.week).open[cur.id];
+    if (isObj(st) && typeof st.cat === "string" && st.cat !== "(skipped)") {
+      S.choice = st.cat; S.catLocked = true; S.catSecs = Number.isFinite(st.catSecs) ? st.catSecs : null; showCat(); advance();
+      say("Your category for this case was already recorded in another tab or window. It stands."); return;
+    }
+  }
+  if (!S.choice) { say("Choose a category first, or skip the case."); into($("#choices")); return; }
+  say(""); S.catLocked = true; S.catSecs = Math.round((Date.now() - S.t0) / 1000);
+  if (session.mode === "challenge") { const st = chOpen(); st.cat = S.choice; st.catSecs = S.catSecs; chPut(); }   // kept at once: no second choice after a reload
+  showCat(); advance();
+}
 function commitTyped(pass) {
   if (S.step !== "type" || chTaken()) return;
   if (session.mode === "challenge") {                           // a typed answer already recorded for this case (in another tab or window) stands
     const st = chGet(session.week).open[cur.id];
-    if (isObj(st) && st.tRes) { S.typed = st.dx || ""; S.tRes = st.tRes; S.first = !!st.first; lockTyped(); goDx(); if (S.step === "dx") say("Your first answer to this case was already recorded in another tab or window. It stands."); return; }
+    if (isObj(st) && st.tRes) { S.typed = st.dx || ""; S.tRes = st.tRes; S.first = !!st.first; lockTyped(); advance(); if (S.step !== "done") say("Your first answer to this case was already recorded in another tab or window. It stands."); return; }
   }
   const v = $("#txtDx").value.trim();
   if (!pass && !v) { say("Type a diagnosis first, or use the other button."); return; }
@@ -946,59 +1147,69 @@ function commitTyped(pass) {
   S.typed = pass ? "" : v;
   S.tRes = pass ? "skip" : S.keys ? markTyped(v) : "ungraded";
   S.first = !pass && !!S.keys && S.tRes !== "full" && gradeTyped(v, S.keys, null, true) === "full";   // the right diagnosis is in the answer, but not first
-  if (session.mode === "challenge") { const o = chGet(session.week).open, st = isObj(o[cur.id]) ? o[cur.id] : (o[cur.id] = { t0: S.t0 }); st.dx = S.typed; st.tRes = S.tRes; if (S.first) st.first = true; chPut(); }
-  lockTyped(); goDx();
+  if (session.mode === "challenge") { const st = chOpen(); st.dx = S.typed; st.tRes = S.tRes; if (S.first) st.first = true; chPut(); }
+  lockTyped(); advance();
 }
 function goDx() {
-  const c = cur, h = S.h, full = S.tRes === "full";
+  const full = S.tRes === "full";
+  S.shown = S.qs.map((q, i) => S.before[i] && !(i === S.dxQ && (full || S.catDx)));   // the diagnosis question is not asked again, nor where the category stood for it
+  if (!S.shown.some(Boolean)) return showRef(false);
   S.step = "dx"; S.warned = false;
-  S.catAuto = S.cat && full && !!h.cat_is_dx;                   // naming the diagnosis named the category
-  S.showCat = S.cat && !S.catAuto;
-  S.shown = S.qs.map((q, i) => S.before[i] && !(i === S.dxQ && full));   // the diagnosis question is not asked again
-  if (!S.showCat && !S.shown.some(Boolean)) return commitDx(false);
-  $("#stepDx").classList.remove("hidden");
-  if (S.typed) $("#btnSkip").textContent = "Skip the rest";     // what was typed keeps its points
-  $("#dxH").textContent = !S.typedOffered ? "Choose from the options" : full ? "Step 2 · Complete the answer" : "Step 2 · Choose from the options";
-  $("#catBox").classList.toggle("hidden", !S.showCat);
-  $("#choices").classList.remove("locked");
-  if (S.showCat) {
-    $("#mcLabel").textContent = `Category: ${c.reporting_system}`;
-    $("#choices").innerHTML = OPTIONS[c.reporting_system].map((o, k) => `<button data-v="${esc(o)}">${k < 9 ? `<kbd>${k+1}</kbd> ` : ""}${esc(o)}</button>`).join("");
-  }
+  const el = put("tplDx");
+  $("#dxH").textContent = `Step ${++S.n} · ` + (full ? "Complete the answer" : "Choose from the options");
   $("#dxQs").innerHTML = S.qs.map((q, i) => S.shown[i] ? qHtml(q, i) : "").join("");
-  if (S.typed || S.tRes === "skip") $("#stepDx").scrollIntoView({ behavior:"smooth", block:"nearest" });
+  setRow("tplDxBtns"); into(el);
 }
-// A click with the mouse or a finger leaves the keyboard focus free, so that Enter commits instead of pressing the same option again.
+// A click with the mouse or a finger leaves the keyboard focus free, so that Enter submits instead of pressing the same option again.
 const picked = (e, b) => { say(""); S.warned = false; b.parentElement.querySelectorAll("button").forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", x === b); }); if (e.detail > 0) b.blur(); };
 // Right and wrong are also said in words: colour alone is lost in high-contrast modes and to screen readers.
 const mark = (b, right, chosen) => { if (right) b.classList.add("right"); else if (chosen) b.classList.add("wrong");
   if (right || chosen) b.insertAdjacentHTML("beforeend", `<span class="mk">${right ? "✓ correct" : "✗"}${chosen ? (right ? " · your answer" : " your answer") : ""}</span>`); };
-$("#choices").onclick = e => { const b = e.target.closest("button"); if (!b || S.step !== "dx") return; S.choice = b.dataset.v; picked(e, b); };
-const pickQ = step => e => { const b = e.target.closest(".choices button"); if (!b || S.step !== step) return; S.ans[+b.parentElement.dataset.q] = +b.dataset.k; picked(e, b); };
-$("#dxQs").onclick = pickQ("dx"); $("#followQs").onclick = pickQ("follow");
-function markQs(box) {
-  $$(`#${box} .choices`).forEach(el => { const i = +el.dataset.q; el.classList.add("locked"); el.querySelectorAll("button").forEach(b => {
-    mark(b, isRight(S.qs[i], +b.dataset.k), S.ans[i] === +b.dataset.k); }); });
+function pickCat(e, b) { if (S.step !== "cat" || S.catLocked) return; S.choice = b.dataset.v; picked(e, b); }       // nothing is picked after the lock
+function pickQ(e, b) {                                          // the questions of the diagnosis step, or the one further question in front
+  const box = b.parentElement, i = +box.dataset.q;
+  if (box.classList.contains("locked") || !(S.step === "dx" ? box.closest("#dxQs") && S.shown[i] : S.step === "follow" && box.closest("#followQs") && i === S.fl[S.fq])) return;
+  S.ans[i] = +b.dataset.k; picked(e, b);
 }
+function markQ(el, chosen) { const i = +el.dataset.q; el.classList.add("locked"); el.querySelectorAll("button").forEach(b => mark(b, isRight(S.qs[i], +b.dataset.k), chosen && S.ans[i] === +b.dataset.k)); }
 function score(rec) {   // fills rec.pts and rec.max from the parts
-  const auto = rec.tRes === "full" ? P_TYPED : rec.tRes === "partial" ? P_CLOSE : 0, own = rec.self === 2 ? P_TYPED : rec.self === 1 ? P_CLOSE : 0;
-  const qOk = rec.qOk || [], byCat = !!rec.catIsDx && !(rec.dxQ >= 0);                    // the category question is the diagnosis question
-  const dxOpt = rec.dxQ >= 0 ? !!qOk[rec.dxQ] : byCat ? !!rec.mcOk : false;
-  const dxMax = rec.keyed ? P_TYPED : rec.typedOffered ? (rec.self != null ? P_TYPED : 0) : (rec.dxQ >= 0 || byCat) ? P_OPTION : 0;   // an unkeyed answer counts once you have marked it
-  const other = (rec.mcOk != null && !byCat ? [rec.mcOk] : []).concat(qOk.filter((v, i) => i !== rec.dxQ && v != null));      // null: a follow-up question that was never put
-  rec.max = dxMax + other.length;
-  rec.pts = Math.min(rec.max, Math.max(auto, own, dxOpt ? P_OPTION : 0) + other.filter(Boolean).length);       // a skipped case keeps what was typed before the skip
+  if (rec.order !== "cat") return scoreEarlier(rec);
+  const qOk = rec.qOk || [], hasCat = rec.mcOk != null, catDx = hasCat && !!rec.catIsDx;
+  const cat = !hasCat ? 0 : rec.mcOk ? P_CAT : rec.catNear === true ? P_NEAR : 0;
+  let dxMax = 0, dx = 0;
+  if (!catDx) {             // where the category is the diagnosis it carries the points: nothing is typed, and the source's diagnosis question is not asked
+    const auto = rec.tRes === "full" ? P_TYPED : rec.tRes === "partial" ? P_CLOSE : 0, own = rec.self === 2 ? P_TYPED : rec.self === 1 ? P_CLOSE : 0;
+    const dxOpt = rec.dxQ >= 0 && !!qOk[rec.dxQ];
+    dxMax = rec.keyed ? P_TYPED : rec.typedOffered ? (rec.self != null ? P_TYPED : 0) : rec.dxQ >= 0 ? P_OPTION : 0;   // an unkeyed answer counts once you have marked it
+    dx = Math.min(dxMax, Math.max(auto, own, dxOpt ? P_OPTION : 0));
+  }
+  const further = qOk.filter((v, i) => i !== rec.dxQ && v != null);                     // null: a further question that was never put
+  rec.max = (hasCat ? P_CAT : 0) + dxMax + further.length;
+  rec.pts = cat + dx + further.filter(Boolean).length;                                    // a skipped case keeps what was submitted before the skip
   rec.score = rec.max ? rec.pts / rec.max : 0;
 }
-function record() {   // writes or updates the attempt; called when the diagnosis stage is committed and again after the follow-up questions
+function scoreEarlier(rec) {   // the points of the earlier version, kept exactly for attempts made in the earlier order (diagnosis first): category 1, no partial credit
+  const catDx = rec.order === "cat" && !!rec.catIsDx;                                     // the category stood for the diagnosis: it carries the typed diagnosis's points
+  const auto = catDx ? (rec.mcOk ? P_TYPED : 0) : rec.tRes === "full" ? P_TYPED : rec.tRes === "partial" ? P_CLOSE : 0, own = rec.self === 2 ? P_TYPED : rec.self === 1 ? P_CLOSE : 0;
+  const qOk = rec.qOk || [], byCat = !!rec.catIsDx && !(rec.dxQ >= 0);                    // the category question is the diagnosis question
+  const dxOpt = rec.dxQ >= 0 ? !!qOk[rec.dxQ] : byCat && !catDx ? !!rec.mcOk : false;
+  const dxMax = catDx || rec.keyed ? P_TYPED : rec.typedOffered ? (rec.self != null ? P_TYPED : 0) : (rec.dxQ >= 0 || byCat) ? P_OPTION : 0;   // an unkeyed answer counts once you have marked it
+  const other = (rec.mcOk != null && !byCat ? [rec.mcOk] : []).concat(qOk.filter((v, i) => i !== rec.dxQ && v != null));      // null: a further question that was never put
+  rec.max = dxMax + other.length;
+  rec.pts = Math.min(rec.max, Math.max(auto, own, dxOpt ? P_OPTION : 0) + other.filter(Boolean).length);       // a skipped case keeps what was submitted before the skip
+  rec.score = rec.max ? rec.pts / rec.max : 0;
+}
+function record() {   // writes or updates the attempt: first with the reference answer, again after each further question and a self-marking
   const c = cur, h = S.h, skip = S.skipped;
-  const mcOk = S.cat ? (S.catAuto || (!skip && [h.answer_category].concat(h.accept || []).includes(S.choice))) : null;
-  // Follow-up questions count once their stage has been committed: left on screen (a reload, a closed tab) they are neither right nor wrong.
-  const qOk = S.qs.map((q, i) => !S.before[i] && !S.followDone ? null : (i === S.dxQ && S.tRes === "full") || (!skip && S.ans[i] !== null && isRight(q, S.ans[i])));
-  const rec = S.rec || { v:3, id:c.id, t:new Date().toISOString(), mode:session.mode, week:session.week || null, system:c.reporting_system || null, ref:h.answer_category || null,
+  const mcOk = S.cat ? (S.catLocked && accepted(S.choice)) || S.catAuto : null;          // a locked category counts, also when the rest is skipped
+  const catNear = S.cat ? S.order === "cat" && !mcOk && S.catLocked && near(S.choice) : null;   // a miss by one step; the earlier order has no partial credit, so none is recorded there
+  // Questions of the diagnosis step count as answered; a further question counts once it was submitted, or as wrong once the rest was left out.
+  const qOk = S.qs.map((q, i) => S.before[i] ? (i === S.dxQ && S.catDx ? null : (i === S.dxQ && S.tRes === "full") || (!skip && S.ans[i] !== null && isRight(q, S.ans[i])))
+    : S.put[i] ? isRight(q, S.ans[i]) : S.followDone ? false : null);
+  const rec = S.rec || { v:4, order:S.order, id:c.id, t:new Date().toISOString(), mode:session.mode, week:session.week || null, system:c.reporting_system || null, ref:h.answer_category || null,
                          organ:c.organ_system || null, source:c.source, self:null };
-  Object.assign(rec, { secs: Math.round((Date.now() - S.t0) / 1000), chose: skip ? "(skipped)" : S.catAuto ? h.answer_category : (S.choice || null), mcOk, catAuto:S.catAuto, qOk, dxQ:S.dxQ,
-                       catIsDx: !!(S.cat && h.cat_is_dx), keyed: !!S.keys, typedOffered:S.typedOffered, dx:S.typed, tRes:S.tRes, skipped: !!skip });
+  Object.assign(rec, { secs: Math.round((Date.now() - S.t0) / 1000), chose: !S.cat ? null : S.catAuto ? h.answer_category : S.catLocked ? S.choice : "(skipped)", mcOk, catAuto:S.catAuto, qOk, dxQ:S.dxQ,
+                       catIsDx: !!(S.cat && h.cat_is_dx), keyed: !!S.keys, typedOffered:S.typedOffered, dx:S.typed, tRes: S.typedOffered ? S.tRes : null, skipped: !!skip, catSecs: S.catSecs, catNear });
   score(rec);
   if (!S.rec) { S.rec = rec; session.results[session.i] = rec; }
   saveRec(rec);
@@ -1006,52 +1217,77 @@ function record() {   // writes or updates the attempt; called when the diagnosi
   header();
 }
 const ptsChip = rec => `<span class="verdict ${rec.pts >= rec.max && rec.max ? "v-ok" : rec.pts > 0 ? "v-part" : rec.max ? "v-bad" : "v-part"}" id="ptsChip"><span class="pts">${rec.pts} / ${rec.max}</span> points</span>`;
-function commitDx(skip) {
+function commitDx() {
   if (S.step !== "dx" || chTaken()) return;
-  if (!skip) {
-    if (S.showCat && !S.choice) { say("Choose a category first, or skip the case."); return; }
-    const open = S.qs.filter((q, i) => S.shown[i] && S.ans[i] === null).length;
-    if (open && !S.warned) { S.warned = true; say(`${open} question${open > 1 ? "s are" : " is"} unanswered. Commit again to continue anyway.`); return; }
-  }
+  const open = S.qs.filter((q, i) => S.shown[i] && S.ans[i] === null).length;
+  if (open && !S.warned) { S.warned = true; say(`${open} question${open > 1 ? "s are" : " is"} unanswered. Submit again to continue anyway.`); return; }
+  showRef(false);
+}
+// The reference answer: the category and the questions so far are marked here, not before, so that a verdict cannot steer a later answer.
+function showRef(skip) {
   say(""); S.skipped = !!skip; S.step = "ref";
-  $("#dxBtns").classList.add("hidden"); $("#leaveBtns").classList.add("hidden"); $("#typeBtns").classList.add("hidden"); $("#txtDx").disabled = true;
+  setRow(null); $("#leaveBtns").classList.add("hidden");
+  if ($("#txtDx")) $("#txtDx").disabled = true;
   record();
-  const c = cur, h = S.h, rec = S.rec, acc = [h.answer_category].concat(h.accept || []);
-  // the reference answer
-  if (S.showCat) { $("#choices").classList.add("locked"); $$("#choices button").forEach(b => mark(b, acc.includes(b.dataset.v), b.dataset.v === S.choice)); }
-  markQs("dxQs");
-  const v = [ptsChip(rec)];
-  if (skip) v.push(`<span class="verdict v-bad">${S.typed ? "Rest skipped" : "Skipped"}</span>`);
-  else if (S.cat) v.push(S.catAuto ? `<span class="verdict v-ok">Category follows from your diagnosis</span>` : rec.mcOk ? `<span class="verdict v-ok">Category correct</span>` : `<span class="verdict v-bad">Category: you chose “${esc(S.choice)}”</span>`);
+  const c = cur, h = S.h, rec = S.rec, V = (cls, t) => `<span class="verdict ${cls}">${t}</span>`;
+  if ($("#choices")) {
+    $("#choices").classList.add("locked", "marked");
+    $$("#choices button").forEach(b => { if (!S.catLocked) b.classList.remove("sel"); mark(b, accepted(b.dataset.v), S.catLocked && b.dataset.v === S.choice); });
+    const nb = S.order === "cat" && rec.catNear && $$("#choices button").find(b => b.dataset.v === S.choice);
+    if (nb) { nb.classList.add("near"); nb.querySelector(".mk").textContent = `≈ one step away · your answer`; }
+  }
+  $$("#dxQs .choices").forEach(el => markQ(el, true));
+  const el = put("tplRef"), v = [ptsChip(rec)], typedDone = S.typedOffered && S.tRes && !S.tSkip;
+  if (skip && !S.catLocked && !typedDone) v.push(V("v-bad", "Skipped"));
+  else {
+    if (S.cat) v.push(S.catAuto ? V("v-ok", "Category follows from your diagnosis") : !S.catLocked ? V("v-bad", "Category skipped")
+      : rec.mcOk ? V("v-ok", (S.catDx ? "Category correct · it is the diagnosis" : S.choice === h.answer_category ? "Category correct" : "Category accepted") + (S.order === "cat" ? ` · +${P_CAT}` : ""))
+      : S.order === "cat" && rec.catNear ? V("v-part", (oneStep(c.reporting_system, S.choice, [h.answer_category]) ? "Category one step from the reference"     // or only from an alternative the source accepts
+          : `Category one step from “${esc((h.accept || []).find(a => oneStep(c.reporting_system, S.choice, [a])) || "")}”, which the source accepts`) + `: you chose “${esc(S.choice)}” · +${P_NEAR}`)
+      : V("v-bad", `Category: you chose “${esc(S.choice)}”`));
+    if (typedDone) v.push(S.tRes === "full" ? V("v-ok", "Diagnosis matches") : S.tRes === "partial" ? V("v-part", "Diagnosis close") : S.tRes === "none" ? V("v-bad", "Diagnosis not matched")
+      : S.tRes === "skip" ? V("v-bad", "Diagnosis not named") : "");
+    if (skip) v.push(V("v-bad", "Rest skipped"));
+  }
   $("#verdicts").innerHTML = v.join("");
   $("#refCat").innerHTML = h.answer_category ? `<b>${esc(c.reporting_system || "Category")}:</b> ${esc(h.answer_category)}` + ((h.accept || []).length ? ` <span class="muted small">(also accepted: ${esc(h.accept.join(", "))})</span>` : "") : "";
   $("#refDx").textContent = h.answer_diagnosis || (h.answer_category ? "" : "(no diagnosis recorded by the source)");
   $("#refSrc").textContent = h.source_wording ? `Source wording: ${h.source_wording}` : "";
   $("#yourDx").textContent = S.typed ? `You typed: ${S.typed}` + (S.first ? ". The right diagnosis is in it, but not first: of several diagnoses or categories in an answer, only the first is marked." : "") : "";
-  $("#refBox").classList.remove("hidden");
-  if (!skip && S.qs.some((q, i) => !S.before[i])) {
-    S.step = "follow"; S.warned = false;
-    $("#followQs").innerHTML = S.qs.map((q, i) => S.before[i] ? "" : qHtml(q, i)).join("");
-    $("#stepFollow").classList.remove("hidden");
-    $("#refBox").scrollIntoView({ behavior:"smooth", block:"nearest" });
+  S.fl = S.qs.map((q, i) => i).filter(i => !S.before[i]);
+  if (!skip && S.fl.length) {
+    S.step = "follow"; S.fq = 0;
+    put("tplFollow"); nextFollow(); setRow("tplFollowBtns");
   } else reveal();
+  el.scrollIntoView({ behavior:"smooth", block:"start" });     // the verdicts are what is seen first; the column (or the page) holds the rest below
+}
+function nextFollow() {                                         // the next further question; those answered stay above it, locked and marked
+  const i = S.fl[S.fq];
+  $("#followQs").insertAdjacentHTML("beforeend", qHtml(S.qs[i], i));
+  $("#followN").textContent = `Question ${S.fq + 1} of ${S.fl.length}`;
+  S.warned = false;
 }
 function commitFollow(leave) {
-  if (S.step !== "follow") return;
-  const open = S.qs.filter((q, i) => !S.before[i] && S.ans[i] === null).length;
-  if (open && !leave && !S.warned) { S.warned = true; say(`${open} question${open > 1 ? "s are" : " is"} unanswered. Commit again to continue anyway.`); return; }
-  say(""); markQs("followQs"); S.followDone = true; record();
+  if (S.step !== "follow" || chTaken()) return;
+  const i = S.fl[S.fq], el = $(`#followQs .choices[data-q="${i}"]`);
+  if (!leave && S.ans[i] === null) { say("Choose an answer first, or leave the rest out."); return; }
+  say("");
+  if (!leave) {
+    S.put[i] = true; markQ(el, true);
+    if (++S.fq < S.fl.length) { record(); $("#ptsChip").outerHTML = ptsChip(S.rec); nextFollow(); into($("#followQs").lastElementChild); return; }
+  } else { el.querySelectorAll("button.sel").forEach(b => b.classList.remove("sel")); markQ(el, false); }   // left out: the answer of the one in front is shown, the choice is not counted
+  S.followDone = true; record();
   $("#ptsChip").outerHTML = ptsChip(S.rec);
   reveal();
 }
 function reveal() {   // everything that was held back
   const c = cur, h = S.h;
   S.step = "done"; clearInterval(timerH);
-  $("#followBtns").classList.add("hidden"); $("#revealBox").classList.remove("hidden");
+  setRow("tplNextBtns"); $("#leaveBtns").classList.add("hidden");
+  put("tplReveal");
   const own = session.mode !== "challenge" && S.typed && S.tRes !== "full";
   $("#selfBox").classList.toggle("hidden", !own);
   $("#selfH").textContent = S.keys ? "The automatic marking did not give full credit. If your answer means the same as the reference, mark it yourself:" : "Compare your typed diagnosis with the reference:";
-  $$("#selfGrade button").forEach(b => { b.classList.remove("sel"); b.style.fontWeight = ""; });
   $("#withheld").innerHTML = (h.history ? `<p><b>Clinical history in full:</b> ${esc(h.history)}</p>` : "") + (h.question ? `<p><b>Question asked by the source:</b> ${esc(h.question)}</p>` : "");
   $("#notes").innerHTML = (h.category_inferred && h.answer_category ? `<div class="note">The source does not state a reporting category for this case. The category shown was assigned from the source's diagnosis during the audit of this collection.</div>` : "") +
     (h.audit_note ? `<div class="note"><b>Audit note:</b> ${esc(h.audit_note)}</div>` : "");
@@ -1067,13 +1303,17 @@ function reveal() {   // everything that was held back
   const url = /^https?:\/\//.test(h.source_url || "") ? h.source_url : "";
   $("#credit").innerHTML = [esc(h.credit || SRC_NAME[c.source] || c.source || ""), esc([h.title, h.case_date].filter(Boolean).join(", ")),
     url ? outLink(url, "original page") : ""].filter(Boolean).join(" · ");
-  $("#revealBox").scrollIntoView({ behavior:"smooth", block:"nearest" });
 }
 function skipCase() {
-  if (chTaken()) return;
-  if (S.step === "type") { S.typed = ""; S.tRes = "skip"; lockTyped(); S.step = "dx"; S.catAuto = false; S.showCat = false; S.shown = S.qs.map(() => false);
-    if (session.mode === "challenge") { const st = chGet(session.week).open[cur.id]; if (isObj(st) && st.tRes) { S.typed = st.dx || ""; S.tRes = st.tRes; S.first = !!st.first; lockTyped(); } else if (isObj(st)) { st.dx = ""; st.tRes = "skip"; chPut(); } } }
-  commitDx(true);
+  if (chTaken() || !["cat", "type", "dx"].includes(S.step)) return;
+  const ch = session.mode === "challenge", st = ch ? chOpen() : null;
+  if (ch) {                                                     // what another tab or window recorded for this case stands
+    if (S.cat && !S.catLocked && typeof st.cat === "string" && st.cat !== "(skipped)") { S.choice = st.cat; S.catLocked = true; S.catSecs = Number.isFinite(st.catSecs) ? st.catSecs : null; }
+    if (S.typedOffered && !S.tRes && st.tRes) { S.typed = st.dx || ""; S.tRes = st.tRes; S.first = !!st.first; S.tSkip = !!st.tSkip; }
+  }
+  if (S.typedOffered && !S.tRes) { S.typed = ""; S.tRes = "skip"; S.tSkip = true; }
+  if (ch) { st.skip = true; if (S.cat && !S.catLocked) st.cat = "(skipped)"; if (S.tSkip) { st.dx = ""; st.tRes = "skip"; st.tSkip = true; } chPut(); }
+  showRef(true);
 }
 function selfGrade(g) {
   const rec = S && S.rec; if (!rec || S.step !== "done" || session.mode === "challenge" || !rec.dx) return;
@@ -1091,35 +1331,57 @@ function next() {
   if (++session.i >= session.ids.length) return endSession();
   renderCase();
 }
-$("#btnTyped").onclick = () => commitTyped(false);
-$("#btnNoType").onclick = () => commitTyped(true);
-$("#btnDx").onclick = () => commitDx(false);
-$("#btnFollow").onclick = () => commitFollow(false);
-$("#btnNoFollow").onclick = () => commitFollow(true);
-$("#btnSkip").onclick = skipCase;
-$("#selfGrade").onclick = e => { const b = e.target.closest("button"); if (b) selfGrade(+b.dataset.g); };
-$("#btnNext").onclick = next;
+const ACT = { btnCat: () => commitCat(), btnTyped: () => commitTyped(false), btnNoType: () => commitTyped(true), btnDx: () => commitDx(), btnFollow: () => commitFollow(false),
+              btnNoFollow: () => commitFollow(true), btnSkip: () => skipCase(), btnEnd2: () => endSession(), btnNext: () => next(), btnEnd: () => endSession(),
+              histMore: () => { $("#meta .hist").classList.toggle("open"); histFit(); } };
+// One listener for the answer column: its buttons come and go with the steps.
+$("#acol").addEventListener("click", e => {
+  if (!S) return;
+  const a = e.target.closest("#toPost"); if (a) return toPost(e);
+  const b = e.target.closest("button"); if (!b || b.classList.contains("linkcopy")) return;
+  if (ACT[b.id]) { if (e.detail > 1 && b.closest(".steprow") && performance.now() - (S.rowAt || 0) < 600) return; return ACT[b.id](); }   // the rest of a double click on the button that was just replaced
+  if (b.dataset.g != null && b.closest("#selfGrade")) return selfGrade(+b.dataset.g);
+  if (b.dataset.v != null && b.parentElement.id === "choices") return pickCat(e, b);
+  if (b.dataset.k != null && b.closest(".srcq")) return pickQ(e, b);
+});
 const goOn = () => { if (S && S.step === "taken") renderCase(); };      // after a case answered in another tab: the next case, or the result if none is left
 $("#btnTaken").onclick = goOn;
-$("#btnEnd").onclick = $("#btnEnd2").onclick = endSession;
 document.addEventListener("keydown", e => {
   if ($("#vCase").classList.contains("hidden") || !S || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   const a = document.activeElement, tag = a ? a.tagName : "";
   if (e.key === "Enter") {
     if (tag === "BUTTON" || tag === "A" || e.repeat || e.shiftKey) return;        // a focused button answers Enter itself
     e.preventDefault();
-    if (S.step === "type") commitTyped(false); else if (S.step === "dx") commitDx(false); else if (S.step === "follow") commitFollow(false); else if (S.step === "taken") goOn();
+    const f = { cat: commitCat, type: () => commitTyped(false), dx: commitDx, follow: () => commitFollow(false), taken: goOn }[S.step];
+    if (f) f();
     return;
   }
   if (S.step === "taken") { if (e.key === "ArrowRight") goOn(); return; }   // not "n": a letter typed on the notice would open the next case and go into its answer box
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
-  if (S.step === "dx" && S.showCat && /^[1-9]$/.test(e.key)) { const b = $$("#choices button")[+e.key-1]; if (b) b.click(); return; }
+  if (S.step === "cat") {                                       // 1 to 9 pick a category; the arrow keys move the choice
+    const bs = $$("#choices button"), k = bs.findIndex(b => b.dataset.v === S.choice);
+    if (/^[1-9]$/.test(e.key)) { if (bs[+e.key - 1]) pickCat({ detail:0 }, bs[+e.key - 1]); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const b = bs[k < 0 ? 0 : Math.max(0, Math.min(bs.length - 1, k + (e.key === "ArrowDown" ? 1 : -1)))]; if (b) pickCat({ detail:0 }, b); return; }
+  }
+  if (S.step === "follow" && /^[a-p]$/i.test(e.key)) {          // a letter picks that option of the question in front
+    const b = $(`#followQs .choices[data-q="${S.fl[S.fq]}"] button[data-k="${LET.indexOf(e.key.toUpperCase())}"]`);
+    if (b) { pickQ({ detail:0 }, b); return; }
+  }
   if (S.step === "done" && (e.key === "ArrowRight" || e.key === "n")) return next();
   if (e.key === "+" || e.key === "=") zoomAt(1.4); else if (e.key === "-") zoomAt(1/1.4); else if (e.key === "0") fit();
 });
 
 /* ---------- results ---------- */
 function pct(a, b) { return b ? Math.round(100*a/b) + "%" : "–"; }
+// The pairs of categories one step apart, as cases.js carries them, per reporting system: closed until opened.
+function catHow() {
+  const sys = STEPS ? Object.keys(STEPS).filter(stepsOf) : [];
+  const head = `<details id="catHow"><summary class="small">How categories are marked</summary><p class="small">A category earns ${P_CAT} points when it is the reference category or an alternative the source accepts`;
+  if (!sys.length) return head + `, and nothing otherwise: this copy of the collection carries no table of categories one step apart.</p></details>`;
+  return head + `, ${P_NEAR} when it is one step away from one of them, and nothing otherwise. One step means one of these pairs, in either direction; a category not listed (an adequacy call, for one) is never one step from another. ` +
+    `Attempts made when the diagnosis came first are not marked again.</p><div class="catsys">` +
+    sys.map(k => `<div class="small"><b>${esc(k)}</b><ul class="catpairs">${STEPS[k].pairs.map(([a, b]) => `<li>${esc(a)} — ${esc(b)}</li>`).join("")}</ul></div>`).join("") + `</div></details>`;
+}
 function renderStats(list, title, week) {
   show("vStats"); clearInterval(timerH);
   list = list.filter(Boolean);
@@ -1128,12 +1390,15 @@ function renderStats(list, title, week) {
   const mcList = list.filter(r => r.mcOk !== null && r.mcOk !== undefined);
   const secs = list.reduce((s, r) => s + (r.secs||0), 0);
   const typed = list.filter(r => r.tRes && r.tRes !== "skip"), n = k => typed.filter(r => r.tRes === k).length;
-  const selfN = list.filter(r => r.self === 2 || r.self === 1).length;
+  const selfN = list.filter(r => r.self === 2 || r.self === 1).length, right = L => L.filter(r => r.mcOk).length, nearN = L => L.filter(nearOf).length;
+  const catFirst = mcList.filter(r => orderOf(r) === "cat"), catLater = mcList.filter(r => orderOf(r) === "dx");     // attempts of the earlier version asked the category after the diagnosis
+  const asDx = mcList.filter(r => orderOf(r) === "cat" && r.catIsDx);
   $("#statsSummary").innerHTML = `<p>Points <b>${+pts.toFixed(1)} / ${max}</b> (${pct(pts, max)}).
-    Diagnoses typed: ${typed.length} of ${list.length} cases; ${n("full")} matched the reference, ${n("partial")} close, ${n("none")} not matched${n("ungraded") ? `, ${n("ungraded")} without an answer key (self-marked)` : ""}.
-    ${selfN ? `${selfN} marked right or close by yourself. ` : ""}Category accuracy <b>${pct(mcList.filter(r=>r.mcOk).length, mcList.length)}</b> on ${mcList.length} category cases.
-    Mean time per case ${list.length ? Math.round(secs/list.length) : 0} s.</p>
-    <p class="small muted">Points per case: ${P_TYPED} for a typed diagnosis that matches the reference, ${P_CLOSE} if close, ${P_OPTION} if you took it from the options; plus 1 for the reporting-system category and 1 for each further question from the source.</p>
+    Categories: <b>${right(mcList)} of ${mcList.length}</b> right (${pct(right(mcList), mcList.length)})${nearN(mcList) ? `; ${nearN(mcList)} more one step away` : ""}.${catFirst.length && catLater.length ? ` Category first: ${pct(right(catFirst), catFirst.length)} on ${catFirst.length} cases; category after the diagnosis (earlier attempts): ${pct(right(catLater), catLater.length)} on ${catLater.length}.` : ""}
+    Diagnoses typed: ${typed.length} of ${list.length} cases; ${n("full")} matched the reference, ${n("partial")} close, ${n("none")} not matched${n("ungraded") ? `, ${n("ungraded")} without an answer key (self-marked)` : ""}.${asDx.length ? ` Category as the diagnosis: ${right(asDx)} of ${asDx.length} right.` : ""}
+    ${selfN ? `${selfN} marked right or close by yourself. ` : ""}Mean time per case ${list.length ? Math.round(secs/list.length) : 0} s.</p>
+    <p class="small muted">Points per case: ${P_CAT} for the reporting-system category${STEPS_ANY ? `, ${P_NEAR} if it is one step away` : ""}, also where the category is itself the diagnosis (then nothing is typed); ${P_TYPED} for a typed diagnosis that matches the reference, ${P_CLOSE} if close, ${P_OPTION} if you took it from the options; ${P_OPTION} for each further question from the source. Attempts made when the diagnosis came first keep their earlier points (${P_OPTION} for the category, and nothing for one step away).</p>
+    ${catHow()}
     ${title !== "All attempts" ? `<button id="btnAll">Show all my attempts</button>` : ""}`;
   const b = $("#btnAll"); if (b) b.onclick = () => renderStats(attempts, "All attempts");
   // weekly-challenge result line, for the leaderboard
@@ -1147,9 +1412,9 @@ function renderStats(list, title, week) {
   }
   // by category
   const cat = {};
-  for (const r of mcList) { const k = `${r.system}: ${r.ref}`; (cat[k] ??= {n:0, ok:0}); cat[k].n++; if (r.mcOk) cat[k].ok++; }
-  $("#statsCat").innerHTML = Object.keys(cat).length ? `<table><tr><th>Reference category</th><th>Attempts</th><th>Correct</th><th>Sensitivity</th><th></th></tr>` +
-    Object.entries(cat).sort().map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${v.ok}</td><td class="num">${pct(v.ok, v.n)}</td><td style="width:30%"><div class="bar"><i style="width:${100*v.ok/v.n}%"></i></div></td></tr>`).join("") + `</table>` : `<p class="muted">No category cases attempted.</p>`;
+  for (const r of mcList) { const k = `${r.system}: ${r.ref}`; (cat[k] ??= {n:0, ok:0, near:0}); cat[k].n++; if (r.mcOk) cat[k].ok++; else if (nearOf(r)) cat[k].near++; }
+  $("#statsCat").innerHTML = Object.keys(cat).length ? `<table><tr><th>Reference category</th><th>Attempts</th><th>Correct</th><th>One step away</th><th>Sensitivity</th><th></th></tr>` +
+    Object.entries(cat).sort().map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${v.ok}</td><td class="num">${v.near}</td><td class="num">${pct(v.ok, v.n)}</td><td style="width:30%"><div class="bar"><i style="width:${100*v.ok/v.n}%"></i></div></td></tr>`).join("") + `</table>` : `<p class="muted">No category cases attempted.</p>`;
   // confusion matrices
   const sys = [...new Set(mcList.map(r => r.system))];
   $("#statsCM").innerHTML = sys.map(s => {
@@ -1159,8 +1424,12 @@ function renderStats(list, title, week) {
     for (const r of L) if (col(r) && col(r) !== "(skipped)" && !opts.includes(col(r))) opts.push(col(r));
     for (const r of L) if (r.ref && !opts.includes(r.ref)) opts.push(r.ref);
     if (L.some(r => r.chose === "(skipped)")) opts.push("(skipped)");
-    return `<h3>${esc(s)}</h3><div style="overflow-x:auto"><table class="cm"><tr><th></th>${opts.map(o => `<th class="small">${esc(o)}</th>`).join("")}</tr>` +
-      opts.filter(o => o !== "(skipped)").map(ref => `<tr><th class="small">${esc(ref)}</th>${opts.map(ch => { const k = L.filter(r => r.ref === ref && col(r) === ch).length; return `<td class="num ${ref===ch?"diag":""}">${k || ""}</td>`; }).join("")}</tr>`).join("") + `</table></div>`;
+    const freq = {}; for (const r of L) if (r.ref) freq[r.ref] = (freq[r.ref] || 0) + 1;
+    const top = Math.max(0, ...Object.values(freq));            // what always choosing the commonest reference category would have scored
+    const anyNear = nearN(L) > 0;
+    return `<div class="cmsys${opts.length > 8 ? " wide" : ""}"><h3>${esc(s)}</h3><p class="small muted">${right(L)} of ${L.length} right (${pct(right(L), L.length)})${anyNear ? `, ${nearN(L)} one step away (marked °), ${L.length - right(L) - nearN(L)} further off or skipped` : ""}. Choosing the most common reference category of these cases every time would give ${pct(top, L.length)}.</p><div style="overflow-x:auto"><table class="cm"><tr><th></th>${opts.map(o => `<th class="small">${esc(o)}</th>`).join("")}</tr>` +
+      opts.filter(o => o !== "(skipped)").map(ref => `<tr><th class="small">${esc(ref)}</th>${opts.map(ch => { const C = L.filter(r => r.ref === ref && col(r) === ch), k = C.length, j = ref !== ch ? nearN(C) : 0;      // ° counts only the one-step misses of the cell
+        return `<td class="num ${ref===ch?"diag":j?"near":""}"${j ? ` title="${j === k ? "one step away" : `${j} of ${k} one step away`}"` : ""}>${k ? (j === k ? k + "°" : j ? `${k} (${j}°)` : k) : ""}</td>`; }).join("")}</tr>`).join("") + `</table></div></div>`;
   }).join("") || `<p class="muted">No category cases attempted.</p>`;
   // by organ
   const org = {};
@@ -1169,9 +1438,9 @@ function renderStats(list, title, week) {
   // dropped points
   const hold = week ? new Set() : chPending();                  // this week's challenge cases not yet done there: no reference, no retry
   const missed = list.filter(r => dropped(r) && byId[r.id]), again = [...new Set(missed.map(r => r.id))].filter(id => !hold.has(id));
-  $("#statsMissed").innerHTML = missed.length ? `<table><tr><th>Reference</th><th>Your answer</th><th>Points</th><th></th></tr>` + missed.map(r => { const c = byId[r.id], held = hold.has(c.id), h = held ? {} : H(c);
+  $("#statsMissed").innerHTML = missed.length ? `<div class="tscroll"><table><tr><th>Reference</th><th>Your answer</th><th>Points</th><th></th></tr>` + missed.map(r => { const c = byId[r.id], held = hold.has(c.id), h = held ? {} : H(c);
       return `<tr><td>${held ? `<span class="muted">In this week's challenge: shown once you have answered it there</span>` : esc([h.answer_category, h.answer_diagnosis].filter(Boolean).join(" · "))}</td>` +
-        `<td>${esc([r.chose, r.dx].filter(Boolean).join(" · "))}</td><td class="num">${+ptsOf(r).toFixed(1)} / ${maxOf(r)}</td><td>${week || held ? "" : `<a href="#" data-review="${esc(c.id)}">try again</a>`}</td></tr>`; }).join("") + `</table>` +
+        `<td>${esc([r.chose, r.dx].filter(Boolean).join(" · "))}</td><td class="num">${+ptsOf(r).toFixed(1)} / ${maxOf(r)}</td><td>${week || held ? "" : `<a href="#" data-review="${esc(c.id)}">try again</a>`}</td></tr>`; }).join("") + `</table></div>` +
       (week || !again.length ? "" : `<p><button id="btnRetryMissed">Retry ${again.length === 1 ? "this case" : `these ${again.length} cases`}</button></p>`) : `<p class="muted">None.</p>`;
   $("#statsMissed").onclick = e => {
     if (e.target.dataset.review) { e.preventDefault(); session = { mode:"practice", ids:[e.target.dataset.review], i:0, results:[] }; renderCase(); }
@@ -1191,9 +1460,9 @@ const copy = async (text, msgEl, area) => {
   catch (e) { if (area) { area.value = text; area.classList.remove("hidden"); area.focus(); area.select(); } msgEl.textContent = "Copying is blocked here: select the text and copy it."; }
 };
 function csvText() {
-  const cols = ["t","mode","week","id","source","organ","system","ref","chose","mcOk","dx","tRes","self","keyed","dxQ","qOk","skipped","pts","max","score","secs"];
+  const cols = ["t","mode","week","id","source","organ","system","ref","chose","mcOk","dx","tRes","self","keyed","dxQ","qOk","skipped","pts","max","score","secs","order","catIsDx","catSecs","catNear"];
   const cell = v => { let s = Array.isArray(v) ? v.map(x => x == null ? "_" : x ? 1 : 0).join("") : String(v ?? ""); if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };   // no cell may start a spreadsheet formula
-  return [cols.join(",")].concat(attempts.map(a => cols.map(k => cell(a[k])).join(","))).join("\n");
+  return [cols.join(",")].concat(attempts.map(a => cols.map(k => cell(k === "order" ? orderOf(a) : k === "catNear" ? (a.mcOk == null ? null : nearOf(a)) : a[k])).join(","))).join("\n");   // attempts without an order are of the earlier version
 }
 $("#btnCSV").onclick = () => {
   try { const u = URL.createObjectURL(new Blob([csvText()], {type:"text/csv"}));

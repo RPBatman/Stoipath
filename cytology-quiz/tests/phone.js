@@ -20,14 +20,19 @@ const ok = (c, w) => { checks++; if (!c) { fails++; console.log('  FAIL: ' + w);
   ok(await page.locator('#chCard').isVisible(), 'challenge card on the demo');
   console.log('  ' + (await page.locator('#chText').innerText()).slice(0, 90));
   await noOverflow('setup'); await page.screenshot({ path: SHOT + 'p1-setup.png' });
-  // practice: the first case by its own reference diagnosis
-  await page.selectOption('#selN', '0'); await page.click('#btnStart'); await page.waitForSelector('#vCase:not(.hidden)');
-  await page.waitForFunction(() => document.querySelector('#mainImg').naturalWidth > 0);
-  const src = await page.getAttribute('#mainImg', 'src'), c = W.CASES.find(c => c.pre[0] === src), h = unseal(c);
+  const hdr = async what => { const h = await page.evaluate(() => document.querySelector('header').getBoundingClientRect().height); ok(h <= 70, `header at most 70 px high (${what}): ${h}`); };
+  await hdr('setup');
+  // practice: the first case with a typed step, by its own reference category and diagnosis
+  await page.selectOption('#selN', '0');
+  await page.evaluate(() => { Math.random = () => 0.999; });      // keep the listed order
+  await page.click('#btnStart'); await page.waitForSelector('#vCase:not(.hidden)');
+  const caseNow = async () => { await page.waitForFunction(() => document.querySelector('#mainImg').naturalWidth > 0); const src = await page.getAttribute('#mainImg', 'src'); return W.CASES.find(c => c.pre[0] === src); };
+  let c = await caseNow();
+  while (c.cat && unseal(c).cat_is_dx) { await page.locator('#btnSkip').tap(); await page.locator('#btnNext').tap(); c = await caseNow(); }   // a case where the category is the diagnosis has nothing to type
+  const h = unseal(c);
   await noOverflow('case'); await page.screenshot({ path: SHOT + 'p2-case.png' });
   const box = await page.locator('#viewer').boundingBox();
   ok(box.width > 300 && box.height > 250, 'viewer is usable on a phone: ' + JSON.stringify(box));
-  ok(await page.evaluate(() => { const i = document.querySelector('#txtDx'); return parseFloat(getComputedStyle(i).fontSize) >= 16; }), 'text box font is 16 px or more (no zoom on focus)');
   const z0 = await page.evaluate(() => document.querySelector('#vinfo').textContent);
   await page.locator('#zIn').tap();
   const z1 = await page.evaluate(() => document.querySelector('#vinfo').textContent);
@@ -36,21 +41,30 @@ const ok = (c, w) => { checks++; if (!c) { fails++; console.log('  FAIL: ' + w);
   const z2 = await page.evaluate(() => document.querySelector('#vinfo').textContent);
   ok(z1 === z2, 'zoom kept when the window shrinks: ' + z2);
   await page.setViewportSize({ width: 390, height: 664 });
+  if (await page.locator('#btnCat').count()) {
+    ok(!(await page.locator('#txtDx').count()), 'the category comes first on the phone');
+    await page.locator('#choices button').nth(W.QUIZ_META.options[c.reporting_system].indexOf(h.answer_category)).tap(); await page.locator('#btnCat').tap();
+    await page.screenshot({ path: SHOT + 'p2b-locked.png', fullPage: true });
+  }
+  ok(await page.evaluate(() => { const i = document.querySelector('#txtDx'); return !!i && parseFloat(getComputedStyle(i).fontSize) >= 16; }), 'text box font is 16 px or more (no zoom on focus)');
   await page.fill('#txtDx', h.answer_diagnosis); await page.locator('#btnTyped').tap();
   ok((await page.locator('#typedVerdict').innerText()).includes('Matches'), 'reference diagnosis typed on the phone is marked a match');
-  for (let g = 0; g < 6 && !(await page.locator('#revealBox').isVisible()); g++) {
-    if (await page.locator('#dxBtns').isVisible()) { if (await page.locator('#catBox').isVisible()) await page.locator('#choices button').first().tap(); await page.locator('#btnDx').tap(); if (await page.locator('#dxBtns').isVisible()) await page.locator('#btnDx').tap(); }
-    else if (await page.locator('#followBtns').isVisible()) { await page.screenshot({ path: SHOT + 'p3-follow.png', fullPage: true }); await page.locator('#btnNoFollow').tap(); }
+  for (let g = 0; g < 8 && !(await page.locator('#revealBox').count()); g++) {
+    if (await page.locator('#btnDx').count()) { await page.locator('#btnDx').tap(); if (await page.locator('#btnDx').count()) await page.locator('#btnDx').tap(); }
+    else if (await page.locator('#btnFollow').count()) { await page.screenshot({ path: SHOT + 'p3-follow.png', fullPage: true }); await page.locator('#btnNoFollow').tap(); }
   }
   ok(await page.locator('#revealBox').isVisible(), 'reveal reached on the phone');
+  await hdr('with the points of the session');
   await noOverflow('reveal'); await page.screenshot({ path: SHOT + 'p4-reveal.png', fullPage: true });
   await page.locator('#btnEnd').tap();
   ok(await page.locator('#vStats').isVisible(), 'results page'); await noOverflow('results');
   await page.screenshot({ path: SHOT + 'p5-stats.png', fullPage: true });
   // challenge
   await page.locator('#btnHome').tap(); await page.locator('#btnChallenge').tap(); await page.waitForSelector('#vCase:not(.hidden)');
-  await page.fill('#txtDx', 'adenocarcinoma'); await page.locator('#btnTyped').tap();
+  if (await page.locator('#btnCat').count()) { await page.locator('#choices button').first().tap(); await page.locator('#btnCat').tap(); }
+  if (await page.locator('#btnTyped').count()) { await page.fill('#txtDx', 'adenocarcinoma'); await page.locator('#btnTyped').tap(); }
   await page.screenshot({ path: SHOT + 'p6-challenge.png', fullPage: true });
+  ok(await page.locator('#stepCat, #stepType').count() > 0, 'the challenge case took its first answer on the phone');
   await noOverflow('challenge case');
   // every picture of the demo loads
   const files = new Set(); for (const c of W.CASES) { c.pre.forEach(f => files.add(f)); (unseal(c).post || []).forEach(p => files.add(p.file)); }

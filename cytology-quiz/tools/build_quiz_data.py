@@ -7,7 +7,13 @@ Steps:
      which images may be shown before the answer, crops of cytology panels cut from mixed figures,
      corrected fields, withheld history or question text, excluded records, accepted typed answers;
   3. give every image an opaque name under img/ (hard links, so the source cannot be read off a file name),
-     and pack everything that must stay hidden until the answer into one sealed string per case.
+     and pack everything that must stay hidden until the answer into one sealed string per case;
+  4. write the categories one step apart (audit/category_steps.json, edited by hand) into cases.js beside the option
+     lists, for the partial credit of a category one step away.
+
+Every build, with or without the audit, reads audit/category_steps.json first and stops before writing anything if it
+is missing or has a faulty entry (an unknown system or category, a system written twice, a pair that is not two
+category names or names one twice, a pair given twice in either order), naming the entry.
 
 The seal is obfuscation, not security: it stops answers being read by opening cases.js or the page source,
 but anyone who reads quiz.html can undo it.
@@ -15,7 +21,8 @@ but anyone who reads quiz.html can undo it.
 Usage (run from cytology-quiz/):
   python3 -I tools/build_quiz_data.py              build cases.js and img/
   python3 -I tools/build_quiz_data.py --plain      the same without sealing (for debugging)
-  python3 -I tools/build_quiz_data.py --selftest   check the category and answer-key rules
+  python3 -I tools/build_quiz_data.py --no-audit   the same without the audit (the table of category steps is still read)
+  python3 -I tools/build_quiz_data.py --selftest   check the category and answer-key rules and the table of category steps
 """
 import base64
 import hashlib
@@ -935,12 +942,76 @@ def public_links(cases, links):
     return [l for l in links if l.get("source_url") not in urls]
 
 
+STEPS_FILE = os.path.join(AUDIT, "category_steps.json")
+
+
+def load_steps(path=None, order=None):
+    """The categories one step apart, per reporting system, from audit/category_steps.json (edited by hand):
+    {"systems": {system: {"pairs": [[label, label], ...], "note": "..."}}}. Returns {system: [[i, j], ...]}, the positions of the two
+    labels in ORDER[system], in the order of the file. Refuses (ValueError naming the entry) an unknown system or label, a system written
+    twice, a pair that is not two labels or names one label twice, a pair given twice in either order, and a file it cannot read."""
+    path, order = path or STEPS_FILE, order or ORDER
+    where = os.path.basename(path)
+
+    def no_twice(items):                      # json.load would keep only the last of two blocks of one system, silently
+        seen = set()
+        for k, _ in items:
+            if k in seen:
+                raise ValueError(f'{where}: "{k}" is written twice; give each reporting system one block')
+            seen.add(k)
+        return dict(items)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            raw = json.load(fh, object_pairs_hook=no_twice)
+    except FileNotFoundError:
+        raise ValueError(f"{where}: not found ({path}); it lists the categories one step apart and is needed by every build")
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{where}: not valid JSON ({e})")
+    except UnicodeDecodeError as e:
+        raise ValueError(f"{where}: not readable as UTF-8 text ({path}: {e.reason} at byte {e.start})")
+    except OSError as e:
+        raise ValueError(f"{where}: cannot be read ({path}: {e.strerror or e})")
+    systems = raw.get("systems") if isinstance(raw, dict) else None
+    if not isinstance(systems, dict):
+        raise ValueError(f'{where}: expected {{"systems": {{reporting system: {{"pairs": [[category, category], ...]}}}}}}')
+    out = {}
+    for system, entry in systems.items():
+        if system not in order:
+            raise ValueError(f'{where}: unknown reporting system "{system}" (known: {", ".join(order)})')
+        pairs = entry.get("pairs") if isinstance(entry, dict) else None
+        if not isinstance(pairs, list):
+            raise ValueError(f'{where}: "{system}" has no list of "pairs"')
+        seen, got = {}, []
+        for n, p in enumerate(pairs, 1):
+            name = f'{where}: "{system}", pair {n} {json.dumps(p, ensure_ascii=False)}'
+            if not (isinstance(p, list) and len(p) == 2 and all(isinstance(x, str) for x in p)):
+                raise ValueError(f"{name}: a pair is a list of two category names")
+            for x in p:
+                if x not in order[system]:
+                    raise ValueError(f'{name}: unknown category "{x}" (the categories of {system}: {"; ".join(order[system])})')
+            if p[0] == p[1]:
+                raise ValueError(f'{name}: names "{p[0]}" twice')
+            key = frozenset(p)
+            if key in seen:
+                raise ValueError(f"{name}: the same pair as pair {seen[key]}")
+            seen[key] = n
+            got.append([order[system].index(p[0]), order[system].index(p[1])])
+        out[system] = got
+    return out
+
+
 def write_js(path, pub, links, cases, n_img, plain=False):
     opts = {}
     for c in cases:
         if c.get("answer_category"):
             opts.setdefault(c["reporting_system"], ORDER[c["reporting_system"]])
-    meta = {"options": opts, "sealed": not plain, "cases": len(pub), "images": n_img}
+    try:
+        steps = load_steps()
+    except ValueError as e:
+        sys.exit(f"category steps: {e}")
+    # the categories one step apart (positions in the option list of their system): partial credit for a near miss; nothing about any case
+    # the systems of "steps" in the order of the table file ("How categories are marked" lists them so)
+    meta = {"options": opts, "steps": {s: v for s, v in steps.items() if s in opts and v}, "sealed": not plain, "cases": len(pub), "images": n_img}
     keyed = [c for c in cases if c.get("dx_keys")]
     systems = sorted({c["reporting_system"] for c in keyed if c.get("reporting_system")} & set(MARK["sys"]))
     sites = sorted(({c.get("organ_system") or "" for c in keyed} | {s for k in systems for s in MARK["sys"][k]}) & set(MARK["rows"]))
@@ -965,6 +1036,10 @@ def scraped():
 
 
 def build(audit=True):
+    try:
+        load_steps()                          # a faulty table of category steps stops the build before anything is written
+    except ValueError as e:
+        sys.exit(f"category steps: {e}")
     cases, links, dropped = base_records()
     held = Counter()
     MARK.update(vocab=[], rows={}, sys={}, labels={})
@@ -992,6 +1067,8 @@ def main():
         print(f"  {k}: {v}")
     print("typed diagnosis:", dict(Counter(c.get("typed") or "not asked" for c in pub)), "| category question:", sum(1 for c in pub if c.get("cat")),
           "| source questions:", sum(1 for c in pub if c.get("mcq")))
+    steps = load_steps()
+    print("category steps:", ", ".join(f"{k} {len(v)}" for k, v in steps.items() if any(c.get("reporting_system") == k for c in pub)))
     print(f"link-only cases: {len(links)}")
     if dropped:
         print(f"  no image on disk: {dict(dropped)}")
@@ -1139,6 +1216,77 @@ def selftest():
     assert t["sys"] == {"Bethesda (cervical)": ["Anal", "Gynecologic"], "Bethesda (anal)": ["Anal", "Gynecologic"]}, t["sys"]
     assert t["rows"]["Gynecologic"][0]["f"] == [["asch"]], t["rows"]
     MARK.update(vocab=[], rows={}, sys={}, labels={})
+    # the table of categories one step apart: the project's file reads, and each kind of faulty entry is refused with its name
+    steps = load_steps()
+    assert steps and all(s in ORDER for s in steps), steps
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        def refused(table, *words):
+            f = os.path.join(tmp, "steps.json")
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write(table if isinstance(table, str) else json.dumps(table))
+            try:
+                load_steps(f)
+            except ValueError as e:
+                assert all(w in str(e) for w in words), (str(e), words)
+                return True
+            return False
+        ok = {"systems": {"Bethesda (thyroid)": {"pairs": [["II. Benign", "III. Atypia of undetermined significance (AUS)"]]}}}
+        assert not refused(ok)
+        f = os.path.join(tmp, "steps.json")
+        assert load_steps(f) == {"Bethesda (thyroid)": [[1, 2]]}, load_steps(f)
+        assert refused({"systems": {"Bethesda (thyroidal)": {"pairs": []}}}, "unknown reporting system", "Bethesda (thyroidal)")
+        assert refused({"systems": {"Milan": {"pairs": [["II. Non-neoplastic", "III. Atypia"]]}}}, "unknown category", "III. Atypia", "Milan", "pair 1")
+        assert refused({"systems": {"Milan": {"pairs": [["III. AUS", "III. AUS"]]}}}, "twice", "III. AUS")
+        assert refused({"systems": {"Paris": {"pairs": [["HGUC", "Other malignancies"], ["Other malignancies", "HGUC"]]}}}, "same pair as pair 1", "pair 2", "Paris")
+        assert refused({"systems": {"Paris": {"pairs": [["HGUC", "Other malignancies"], ["HGUC", "Other malignancies"]]}}}, "same pair as pair 1", "pair 2")
+        assert refused({"systems": {"Paris": {"pairs": [["HGUC"]]}}}, "two category names", "Paris")
+        assert refused({"systems": {"Paris": {"pairs": [["Suspicious for HGUC (SHGUC)", "HGUC", "Other malignancies"]]}}}, "two category names", "Paris", "pair 1")
+        # a system written twice: json alone would keep the last block only
+        assert refused('{"systems": {"Paris": {"pairs": [["HGUC", "Other malignancies"], ["Other malignancies", "HGUC"]]}, "Paris": {"pairs": [["HGUC", "Other malignancies"]]}}}',
+                       '"Paris" is written twice')
+        assert refused('{"systems": {"Paris": {"pairs": []}, "Milan": {"pairs": []}, "Paris": {"pairs": []}}}', '"Paris" is written twice')
+        # a file that cannot be read is refused naming the file
+        f = os.path.join(tmp, "steps.json")
+        with open(f, "wb") as fh:
+            fh.write(b"\xff\xfe{}")
+        try:
+            load_steps(f)
+            assert False, "a file that is not UTF-8 is refused"
+        except ValueError as e:
+            assert "steps.json" in str(e) and "UTF-8" in str(e), e
+        d = os.path.join(tmp, "folder.json")
+        os.mkdir(d)
+        try:
+            load_steps(d)
+            assert False, "a folder is refused"
+        except ValueError as e:
+            assert "folder.json" in str(e) and "cannot be read" in str(e), e
+        # the systems come out in the order of the file (cases.js and "How categories are marked" follow it)
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump({"systems": {"Paris": {"pairs": [["HGUC", "Other malignancies"]]}, "Bethesda (thyroid)": {"pairs": []}, "Milan": {"pairs": [["III. AUS", "IVB. SUMP"]]}}}, fh)
+        assert list(load_steps(f)) == ["Paris", "Bethesda (thyroid)", "Milan"], load_steps(f)
+        assert refused({"systems": {"Paris": {"pairs": "HGUC"}}}, '"pairs"', "Paris")
+        assert refused({"Paris": []}, '"systems"')
+        assert refused("{not json", "not valid JSON")
+        try:
+            load_steps(os.path.join(tmp, "none.json"))
+            assert False, "a missing table is refused"
+        except ValueError as e:
+            assert "not found" in str(e), e
+        # both builds stop on a faulty table before they read or write anything else
+        global STEPS_FILE
+        keep, STEPS_FILE = STEPS_FILE, f
+        try:
+            for audit in (True, False):
+                refused({"systems": {"Milan": {"pairs": [["III. AUS", "IVB. SUMP"], ["IVB. SUMP", "III. AUS"]]}}})
+                try:
+                    build(audit=audit)
+                    assert False, "the build ran on a faulty table"
+                except SystemExit as e:
+                    assert "category steps" in str(e) and "same pair as pair 1" in str(e), e
+        finally:
+            STEPS_FILE = keep
     print("selftest", "FAILED" if bad else "ok")
     return 1 if bad else 0
 

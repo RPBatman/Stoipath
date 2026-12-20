@@ -14,7 +14,7 @@ const CASES = W.CASES.filter(c => c.pre && c.pre.length).map(c => ({ c, post: un
 let fails = 0, checks = 0;
 const ok = (c, w) => { checks++; if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + w); };
 const fileUrl = p => 'file://' + p.split(path.sep).map(encodeURIComponent).join('/');
-const DESK = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 };
+const DESK = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 }, NARROW = { width: 700, height: 560 };   // NARROW: one column below tablet width, the viewer scrolls with the page
 const LONG = 'Insufficient/inadequate/non-diagnostic/or-otherwise-unbreakable-category-name';   // the longest names in the collection do not wrap
 
 // A folder as a download leaves it: the page, the data (unless left out) and the pictures named; pics null = all of them.
@@ -69,16 +69,13 @@ async function openCase(page, list) {
 }
 const viewerOf = page => page.evaluate(() => ({ err: !document.querySelector('#vErr').classList.contains('hidden'), text: document.querySelector('#vErr').innerText.replace(/\s+/g, ' ').trim() }));
 async function answerWrong(page) {
-  if (await vis(page, '#txtDx')) { await page.fill('#txtDx', 'zzz'); await page.click('#btnTyped'); }
-  for (let g = 0; g < 8 && !(await vis(page, '#revealBox')); g++) {
-    if (await vis(page, '#dxBtns')) {
-      if (await vis(page, '#catBox')) await page.locator('#choices button').first().click();
+  if (await page.locator('#btnCat').count()) { await page.locator('#choices button').first().click(); await page.click('#btnCat'); }
+  if (await page.locator('#btnTyped').count()) { await page.fill('#txtDx', 'zzz'); await page.click('#btnTyped'); }
+  for (let g = 0; g < 12 && !(await page.locator('#revealBox').count()); g++) {
+    if (await page.locator('#btnDx').count()) {
       await page.click('#btnDx');
-      if (await vis(page, '#dxBtns')) await page.click('#btnDx');
-    } else if (await vis(page, '#followBtns')) {
-      await page.click('#btnFollow');
-      if (await vis(page, '#followBtns')) await page.click('#btnFollow');
-    }
+      if (await page.locator('#btnDx').count()) await page.click('#btnDx');
+    } else if (await page.locator('#btnFollow').count()) await page.click('#btnNoFollow');
   }
   await page.waitForTimeout(700);                                         // the page has come to rest on the reveal
   return vis(page, '#revealBox');
@@ -86,8 +83,10 @@ async function answerWrong(page) {
 const noteAfter = async page => (await vis(page, '#postNote')) ? (await page.locator('#postNote').innerText()).replace(/\s+/g, ' ').trim() : '';
 const layout = page => page.evaluate(() => {
   const strip = document.querySelector('#thumbs'), all = [...strip.querySelectorAll('.th')], on = strip.querySelector('.th.on'), s = strip.getBoundingClientRect();
-  const inside = t => { const r = t.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1; };
-  return { href: location.href, y: Math.round(scrollY), room: Math.round(document.documentElement.scrollHeight - innerHeight - scrollY), top: Math.round(document.querySelector('#viewer').getBoundingClientRect().top),
+  const inside = t => { const r = t.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1; };   // a strip or a rail
+  const v = document.querySelector('#viewer').getBoundingClientRect(), col = document.querySelector('#acol');
+  return { href: location.href, y: Math.round(scrollY), room: Math.round(document.documentElement.scrollHeight - innerHeight - scrollY), top: Math.round(v.top), whole: v.top >= -1 && v.bottom <= innerHeight + 1 && v.left >= -1 && v.right <= innerWidth + 1,
+           col: col ? Math.round(col.scrollTop) : null,
            on: all.indexOf(on), teaching: !!on && on.classList.contains('post'), onInStrip: !!on && inside(on), firstTeachingInStrip: all.some(t => t.classList.contains('post')) && inside(all.find(t => t.classList.contains('post'))) };
 });
 
@@ -125,7 +124,7 @@ const layout = page => page.evaluate(() => {
     ok(shown && shown.err && shown.text === 'This picture did not load. Try again' && !(await noteOf(page)), 'over a local port: a picture that fails is not blamed on a folder, in the viewer or in a note' + (shown ? ' (' + shown.text + ')' : ''));
     errs.push(...page.errs); await page.context().close();
 
-    // 3. the complete folder: no note, nothing asked of the network; on a wide screen the link to the teaching pictures leaves the page where it is
+    // 3. the complete folder: no note, nothing asked of the network; on a wide screen the link to the teaching pictures leaves the page and the answer column where they are
     const whole = folder(tmp, 'whole', null);
     const calm = CASES.filter(x => x.post.length && x.c.pre.length + x.post.length <= 4).slice(0, 6);     // few pictures: the viewer stays in view beside the answer
     page = await open(browser, fileUrl(path.join(whole, 'quiz.html')), DESK, calm);
@@ -135,19 +134,24 @@ const layout = page => page.evaluate(() => {
     ok(!net.length && !page.errs.length, 'opened from disk: nothing asked of the network, no script error' + (net[0] || page.errs[0] ? ': ' + (net[0] || page.errs[0]) : ''));
     let at = null, wide = null;
     const used = new Set();
-    const inView = () => at && at.top >= 0 && at.top < DESK.height && at.room >= 20;                      // the viewer beside the answer, and the page could still move
-    for (let i = 0; i < 4 && !inView(); i++) {
+    for (let i = 0; i < 4 && !at; i++) {
       wide = await openCase(page, calm.filter(x => !used.has(x))); used.add(wide);
-      at = wide && await answerWrong(page) && await vis(page, '#toPost') ? (await page.locator('#toPost').scrollIntoViewIfNeeded(), await layout(page)) : null;
+      at = wide && await answerWrong(page) && await vis(page, '#toPost') ? (await page.locator('#toPost').scrollIntoViewIfNeeded(), await page.waitForTimeout(300), await layout(page)) : null;
     }
-    const ys = [];
-    for (let i = 0; inView() && i < 3; i++) { await page.click('#toPost'); await page.waitForTimeout(500); ys.push((await layout(page)).y); }
-    const end = await layout(page);
-    ok(inView() && ys.every(y => y === at.y) && end.teaching && end.on === wide.c.pre.length,
-      'wide screen: the link shows the first teaching picture and the page stays where it is' + (wide ? ' (' + wide.c.id + ')' : '') + ': ' + [at && at.y].concat(ys).join(' -> ') + ' ' + JSON.stringify({ top: end.top, on: end.on }));
-    const tall = CASES.filter(x => x.post.length && x.c.pre.length + x.post.length >= 9).sort((a, b) => b.c.pre.length + b.post.length - a.c.pre.length - a.post.length).slice(0, 8);   // many captions push the viewer out of sight
+    const seen = [];
+    for (let i = 0; at && i < 3; i++) { await page.click('#toPost'); await page.waitForTimeout(500); seen.push(await layout(page)); }
+    const end = seen[seen.length - 1];
+    ok(at && end && seen.every(l => l.y === 0 && l.col === at.col && l.whole) && end.teaching && end.on === wide.c.pre.length && end.onInStrip,
+      'wide screen: the link shows the first teaching picture, its thumbnail inside the rail; the page does not scroll, the answer column stays where it is, the viewer stays whole in view' + (wide ? ' (' + wide.c.id + ')' : '') + ': ' +
+      JSON.stringify({ y: [at && at.y].concat(seen.map(l => l.y)), col: [at && at.col].concat(seen.map(l => l.col)), whole: end && end.whole, on: end && end.on, inRail: end && end.onInStrip }));
+    // the viewer no longer scrolls away on a wide screen: at the end of a long answer column it is still whole in view
+    await page.evaluate(() => { const a = document.querySelector('#acol'); a.scrollTop = a.scrollHeight; });
+    await page.mouse.move(DESK.width - 100, DESK.height / 2); await page.mouse.wheel(0, 4000); await page.waitForTimeout(500);
+    const bottom = await layout(page), colEnd = await page.evaluate(() => { const a = document.querySelector('#acol'); return a ? a.scrollHeight - a.clientHeight - a.scrollTop : -1; });
+    ok(bottom.whole && bottom.y === 0 && colEnd >= 0 && colEnd <= 1, 'wide screen: with the answer column scrolled to its end the viewer is still whole in view ' + JSON.stringify({ top: bottom.top, y: bottom.y, colLeft: colEnd }));
+    const tall = CASES.filter(x => x.post.length && x.c.pre.length + x.post.length >= 9).sort((a, b) => b.c.pre.length + b.post.length - a.c.pre.length - a.post.length).slice(0, 8);   // a long reveal pushes the viewer out of sight
     errs.push(...page.errs); await page.context().close();
-    page = await open(browser, fileUrl(path.join(whole, 'quiz.html')), DESK, tall);
+    page = await open(browser, fileUrl(path.join(whole, 'quiz.html')), NARROW, tall);
     await page.waitForSelector('#vSetup:not(.hidden)');
     let far = null, back = null;
     for (let i = 0; i < 6 && !(far && far.top < 0); i++) {
@@ -155,7 +159,7 @@ const layout = page => page.evaluate(() => {
       far = x && await answerWrong(page) && await vis(page, '#toPost') ? (await page.locator('#toPost').scrollIntoViewIfNeeded(), await layout(page)) : null;
     }
     if (far && far.top < 0) { await page.click('#toPost'); await page.waitForTimeout(1200); back = await layout(page); }
-    ok(back && back.top >= 0 && back.top < 100 && back.teaching, 'wide screen: the link brings back a viewer that had scrolled out of sight ' + JSON.stringify({ from: far && far.top, to: back && back.top }));
+    ok(back && back.top >= 0 && back.top < 100 && back.teaching && back.onInStrip, 'one-column window: the link brings back a viewer that had scrolled out of sight, on the teaching picture ' + JSON.stringify({ from: far && far.top, to: back && back.top, inStrip: back && back.onInStrip }));
     errs.push(...page.errs); await page.context().close();
 
     // 4. a folder that lacks only pictures the first screen does not try: the note comes with the first picture that fails, and stays

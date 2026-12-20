@@ -6,25 +6,33 @@ const fs = require('fs');
 const { loadCases, unseal } = require('./lib.js');
 const ROOT = require('path').resolve(__dirname, '..'), URL = process.env.QUIZ_URL || 'http://127.0.0.1:8765/quiz.html';
 const SRC = fs.readFileSync(ROOT + '/cases.js', 'utf8'), W = loadCases(ROOT + '/cases.js');
-const HAVE = new Set(W.CASES.map(c => c.id));
+const HAVE = new Set(W.CASES.map(c => c.id)), BYID = Object.fromEntries(W.CASES.map(c => [c.id, c]));
 let fails = 0, checks = 0;
 const ok = (cond, what) => { checks++; if (!cond) { fails++; console.log('  FAIL: ' + what); } };
 
 // one case, one typed answer: the verdict ('full', 'partial', 'none'), whether the "not first" note is shown, and the page's errors
 // With `tail` (script appended to cases.js) the whole collection stays loaded, as it would be for a reader, and only the one case is offered.
-async function mark(browser, id, answer, tail) {
+// A case whose category is the diagnosis has no typed step: here its public category flag is cleared, so that the page offers the typed step as on a case
+// without a category. The marking does not read that flag (it reads the case's site, reporting system and answer half), so the verdict is the one the
+// page gives such an answer anywhere. Other category cases submit a category first, as a resident does.
+async function mark(browser, id, answer, tail, firstWait) {
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } }), page = await ctx.newPage(), errs = [];
   page.on('pageerror', e => errs.push(e.message));
-  const only = tail == null ? `window.CASES = window.CASES.filter(c => c.id === ${JSON.stringify(id)});` : `for (const c of window.CASES) if (c.id !== ${JSON.stringify(id)}) c.typed = "other";`;
+  const typedHere = BYID[id] && unseal(BYID[id]).cat_is_dx ? ` for (const c of window.CASES) if (c.id === ${JSON.stringify(id)}) c.cat = false;` : '';
+  const only = (tail == null ? `window.CASES = window.CASES.filter(c => c.id === ${JSON.stringify(id)});` : `for (const c of window.CASES) if (c.id !== ${JSON.stringify(id)}) c.typed = "other";`) + typedHere;
   await page.route('**/cases.js', r => r.fulfill({ contentType: 'application/javascript', body: SRC + `\n{ ${only} }\n` + (tail || '') }));
   await page.goto(URL);
   if (tail != null) await page.check('#ckKeyOnly');
-  await page.selectOption('#selN', '0'); await page.click('#btnStart'); await page.waitForSelector('#txtDx:not([disabled])');
+  await page.selectOption('#selN', '0'); await page.click('#btnStart'); await page.waitForSelector('#btnCat, #txtDx:not([disabled])');
+  if (await page.locator('#btnCat').count()) {
+    if (firstWait) firstWait.typedBefore = (await page.locator('#txtDx').count()) > 0;
+    await page.locator('#choices button').first().click(); await page.click('#btnCat'); await page.waitForSelector('#txtDx:not([disabled])');
+  }
   await page.fill('#txtDx', answer); await page.press('#txtDx', 'Enter');
   await page.waitForTimeout(150);
   const cls = await page.evaluate(() => { const v = document.querySelector('#typedVerdict .verdict'); return v ? v.className : ''; });
   // the note stands with the reference answer: finish the case to see it
-  for (let i = 0; i < 6 && !(await page.locator('#revealBox').isVisible()); i++) {
+  for (let i = 0; i < 8 && !(await page.locator('#refBox').count()); i++) {
     if (await page.locator('#btnSkip').isVisible()) await page.click('#btnSkip'); else await page.keyboard.press('Enter');
     await page.waitForTimeout(80);
   }
@@ -147,6 +155,9 @@ const HALF = 'window.QUIZ_MARK = { vocab: ["adenoma"], rows: { Gynecologic: [{ f
     ok(r.note === note, `${id} "${a.slice(0, 70)}": the note that only the first diagnosis was marked is ${r.note ? 'shown' : 'not shown'}`);
     ok(!r.errs.length, `${id} "${a.slice(0, 40)}": page errors ${r.errs.join(' | ')}`);
   }
+  // the typed step of a category case is not in the page until the category is submitted
+  const seen = {}; await mark(browser, 'bwisc-0238', 'adenoma', undefined, seen);
+  ok(seen.typedBefore === false, 'a category case offers the typed step only after the category is submitted: ' + JSON.stringify(seen));
   console.log('2. cases.js without usable marking tables');
   for (const [what, tail] of TABLES) {
     let r = await mark(browser, 'bwisc-0238', 'adenoma', tail);
@@ -160,6 +171,44 @@ const HALF = 'window.QUIZ_MARK = { vocab: ["adenoma"], rows: { Gynecologic: [{ f
   ok(r.g === 'none' && r.note && !r.errs.length, `one damaged row among good ones: "LSIL, HSIL" on an HSIL case is ${r.g} (the good rows are used) ${r.errs.join(' | ')}`);
   r = await mark(browser, 'bwisc-0146', 'HSIL', HALF);
   ok(r.g === 'full' && !r.errs.length, `one damaged row among good ones: "HSIL" is ${r.g} ${r.errs.join(' | ')}`);
+  console.log('3. cases.js without a usable table of category steps: no partial credit, no page error');
+  {
+    const TH = 'Bethesda (thyroid)', o = W.QUIZ_META.options[TH];
+    const aus = W.CASES.find(c => c.reporting_system === TH && c.cat && !c.mcq && unseal(c).cat_is_dx && unseal(c).answer_category === o[2] && !(unseal(c).accept || []).length);
+    const steps = async tail => {      // the category that is the diagnosis (thyroid III), answered one step down (II)
+      const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } }), page = await ctx.newPage(), errs = [];
+      page.on('pageerror', e => errs.push(e.message));
+      await page.route('**/cases.js', r => r.fulfill({ contentType: 'application/javascript', body: SRC + `\n${tail}\nwindow.CASES = window.CASES.filter(c => c.id === ${JSON.stringify(aus.id)});` }));
+      await page.goto(URL);
+      const li = await page.locator('#stepsCatLi').innerText();
+      await page.selectOption('#selN', '0'); await page.click('#btnStart'); await page.waitForSelector('#btnCat');
+      const hint = await page.locator('#catHint').innerText();
+      await page.locator('#choices button').nth(1).click(); await page.click('#btnCat'); await page.waitForSelector('#revealBox');
+      const r = { li, hint, pts: await page.locator('#ptsChip .pts').innerText(), v: await page.locator('#verdicts').innerText() };
+      await page.keyboard.press('ArrowRight'); await page.waitForSelector('#vStats:not(.hidden)');
+      r.how = await page.evaluate(() => { const d = document.querySelector('#catHow'); return d ? d.textContent : ''; });
+      r.errs = errs; await ctx.close(); return r;
+    };
+    const good = await steps('');
+    ok(good.pts === '2 / 5' && good.hint.includes('2 if one step away') && good.li.includes('2 if') && good.how.includes('II. Benign — III. Atypia'), 'with the table: one step away is 2 / 5: ' + JSON.stringify(good).slice(0, 200));
+    const BAD = [
+      ['no table (an earlier build)', 'delete window.QUIZ_META.steps;'], ['a string', 'window.QUIZ_META.steps = "pairs";'], ['a number', 'window.QUIZ_META.steps = 42;'], ['null', 'window.QUIZ_META.steps = null;'],
+      ['a list', 'window.QUIZ_META.steps = [[1, 2]];'], ['a position out of range', `window.QUIZ_META.steps[${JSON.stringify(TH)}].push([1, 99]);`],
+      ['a negative position', `window.QUIZ_META.steps[${JSON.stringify(TH)}].push([-1, 2]);`], ['a fraction', `window.QUIZ_META.steps[${JSON.stringify(TH)}].push([1.5, 2]);`],
+      ['positions written as text', `window.QUIZ_META.steps[${JSON.stringify(TH)}] = [["1", "2"]];`], ['one position written as text', `window.QUIZ_META.steps[${JSON.stringify(TH)}] = [[1, "2"]];`],
+      ['true and false for positions', `window.QUIZ_META.steps[${JSON.stringify(TH)}] = [[true, 2]];`],
+      ['names in place of positions', `window.QUIZ_META.steps[${JSON.stringify(TH)}] = [[${JSON.stringify(o[1])}, ${JSON.stringify(o[2])}]];`],
+      ['three positions in a pair', `window.QUIZ_META.steps[${JSON.stringify(TH)}].push([1, 2, 3]);`], ['a pair of one category with itself', `window.QUIZ_META.steps[${JSON.stringify(TH)}].push([2, 2]);`],
+      ['a huge list', `window.QUIZ_META.steps[${JSON.stringify(TH)}] = Array.from({ length: 200000 }, () => [1, 2]);`],
+      ['a system the page does not know', 'window.QUIZ_META.steps["No such system"] = [[0, 1]];'], ['pairs that are no list', `window.QUIZ_META.steps[${JSON.stringify(TH)}] = { 0: [1, 2] };`],
+      ['damage in another system only', 'window.QUIZ_META.steps.Milan = "x";'], ['a getter that throws', `Object.defineProperty(window.QUIZ_META, "steps", { get() { throw new Error("x"); } });`],
+    ];
+    for (const [what, tail] of BAD) {
+      const r = await steps(tail);
+      ok(r.pts === '0 / 5' && !r.v.includes('one step') && !r.hint.includes('one step') && !r.li.includes('one step') && r.how.includes('no table') && !r.errs.length,
+        `${what}: no partial credit and nothing said of one step, no page error: ${JSON.stringify([r.pts, r.v, r.hint.slice(-60), r.errs])}`);
+    }
+  }
   await browser.close();
   console.log(`${checks} checks, ${fails} failed`);
   process.exit(fails ? 1 : 0);

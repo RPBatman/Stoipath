@@ -40,21 +40,35 @@ const W = loadCases(path.join(ROOT, 'cases.js')), SRC = fs.readFileSync(path.joi
     ok((await pts(p)) === '2 / 3', 'self-marked case: 2 / 3 after marking it close, got ' + await pts(p));
   });
   await run(selfQ, async p => {
+    ok(!(await p.locator('#followQs').count()) && !(await p.locator('#refBox').count()), 'typed + questions: neither the questions nor the answer before the typed answer');
     await p.fill('#txtDx', 'something'); await p.press('#txtDx', 'Enter');
-    ok(!(await p.locator('#revealBox').isVisible()), 'typed + questions: no answer before the questions');
-    const h = unseal(selfQ), qs = p.locator('#dxQs .srcq');
-    ok((await qs.count()) === h.choices.length, `typed + questions: all ${h.choices.length} questions asked before the answer, got ${await qs.count()}`);
+    ok(await p.locator('#refBox').isVisible() && !(await p.locator('#revealBox').count()) && !(await p.locator('#dxQs').count()), 'typed + questions: the reference, then the questions, before the discussion');
+    ok((await p.locator('#followQs .srcq').count()) === 1, `typed + questions: the source's questions are put one at a time after the reference, got ${await p.locator('#followQs .srcq').count()}`);
   });
   await run(catOnly, async p => {
-    ok(!(await p.locator('#stepType').isVisible()), 'category only: no typed step');
-    ok(await p.locator('#catBox').isVisible(), 'category only: options at once');
+    ok(!(await p.locator('#stepType').count()), 'category only: no typed step');
+    ok(await p.locator('#stepCat').isVisible() && (await p.locator('#catH').innerText()).startsWith('Step 1 · Reporting category'), 'category only: the category step at once');
     const k = W.QUIZ_META.options[catOnly.reporting_system].indexOf(unseal(catOnly).answer_category);
     await p.locator('#choices button').nth(k).click(); await p.keyboard.press('Enter'); await p.waitForSelector('#revealBox:not(.hidden)');
-    ok((await pts(p)) === '1 / 1', 'category only: 1 / 1, got ' + await pts(p));
+    ok((await pts(p)) === '5 / 5', 'category only: 5 / 5, got ' + await pts(p));
+  });
+  // the table of categories one step apart is in a build without the audit too
+  const steps = W.QUIZ_META.steps || {}, sysOf = c => W.QUIZ_META.options[c.reporting_system];
+  ok(Object.keys(W.QUIZ_META.options).every(s => !['Bethesda (thyroid)', 'Milan', 'Paris', 'Bethesda (cervical)'].includes(s) || (steps[s] || []).length), 'the table of category steps is in cases.js: ' + Object.keys(steps).join(', '));
+  const nearOf = c => { const h = unseal(c), o = sysOf(c), acc = [h.answer_category].concat(h.accept || []);
+    return o.find(v => !acc.includes(v) && acc.some(r => (steps[c.reporting_system] || []).some(([i, j]) => (o[i] === v && o[j] === r) || (o[j] === v && o[i] === r)))); };
+  const catNear = W.CASES.find(c => !c.typed && c.cat && !c.mcq && nearOf(c));
+  ok(!!catNear, 'a category-only case with a category one step from its reference');
+  if (catNear) await run(catNear, async p => {
+    await p.locator('#choices button').nth(sysOf(catNear).indexOf(nearOf(catNear))).click(); await p.keyboard.press('Enter'); await p.waitForSelector('#revealBox:not(.hidden)');
+    ok((await pts(p)) === '2 / 5' && (await p.locator('#verdicts').innerText()).includes('one step'), 'category only, one step away: 2 / 5, got ' + await pts(p));
   });
   await run(catQ, async p => {
-    ok(!(await p.locator('#stepType').isVisible()), 'category + questions: no typed step');
-    ok(await p.locator('#catBox').isVisible(), 'category + questions: category asked');
+    ok(!(await p.locator('#stepType').count()), 'category + questions: no typed step');
+    ok(await p.locator('#stepCat').isVisible(), 'category + questions: category asked');
+    ok(!(await p.locator('#followQs').count()), 'category + questions: no question in the page before the category is submitted');
+    await p.locator('#choices button').first().click(); await p.keyboard.press('Enter');
+    ok(await p.locator('#refBox').isVisible() && (await p.locator('#followQs .srcq').count()) === 1, 'category + questions: the reference, then the first question');
   });
   { const { ctx, p, errs } = await open(null); await p.waitForSelector('#btnStart');
     ok(!(await p.locator('#chCard').isVisible()), 'no weekly challenge without answer keys'); ok(!errs.length, 'home: page errors ' + errs); await ctx.close(); }

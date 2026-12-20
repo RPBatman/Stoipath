@@ -1,8 +1,9 @@
 # Cytopathology interpretation self-assessment
 
 A self-assessment bank for pathology residents, built from public cytopathology society sites and other free
-cytology atlases and case collections. History and full-resolution images come first; the reporting-system category,
-diagnosis, captions and teaching discussion are revealed only after the resident commits an answer.
+cytology atlases and case collections. History and full-resolution images come first. The resident submits the
+reporting-system category, which is then locked, then the diagnosis; the reference answer, the source's further
+questions, captions and teaching discussion follow only after that.
 
 **For education only. Not for diagnosis.** Images and case text belong to their sources. They are downloaded to this
 machine for private educational use and are **not** in git (`data/`, `cases.js`, `img/`, `demo/` and `bundle/` are ignored). Each case
@@ -19,48 +20,122 @@ each site, its terms, and what was left out.
    - only cases where you dropped points;
    - show a timer.
 3. **Case:** pan and zoom the picture (wheel or pinch, drag, double-click, `+`/`-`/`0`, "1:1" for actual pixels).
-   Only cytology and cell-block pictures are shown at this point. The answer is given in steps, and nothing is asked twice:
-   - **Step 1, name the diagnosis** in free text. It is marked at once against the case's answer key: a match, close, or no match.
-     The reference answer is not shown yet.
-   - **Step 2, the options**, where the case has them: the category in its reporting system (keys `1`–`9`) and the
-     source's own diagnosis question. A part that your typed diagnosis already settled is left out, and a source
-     question that only repeats the category question is not asked.
-   - The **reference answer** appears.
-   - **Step 3, the source's further questions** (immunostains, management, differential), where it has them. Where
-     their wording could give the category away, they come here and not beside the category question.
+   Only cytology and cell-block pictures are shown at this point. On a screen at least 1100 px wide the picture takes
+   the window below the header, with the thumbnails in a rail on its left, and the history and the steps are in a
+   column on the right that scrolls by itself, its buttons always at the bottom; a long history shows its first lines
+   and "Show all". The picture keeps its zoom and centre when the window or the viewer changes size. On tablets (and
+   windows 768 to 1099 px wide, such as a laptop at 150 % zoom) the picture is above the answer and stays in view while
+   you answer, with the history beside the steps; on phones the picture is above the answer. The answer is given in
+   steps, and nothing is asked twice.
+   Each step is put into the page only when it is reached:
+   - **The reporting category**, where the case has one: choose it (click, keys `1`–`9`, or the arrow keys) and submit
+     it. It is then locked and stays on screen as your choice; whether it was right is shown only with the reference
+     answer, so that it cannot steer the diagnosis. In the weekly challenge the locked category is stored at once, so a
+     reload or a second tab cannot change it.
+   - **Name the diagnosis** in free text. It is marked at once against the case's answer key: a match, close, or no match.
+     The reference answer is not shown yet. Where the category is itself the diagnosis (HSIL, NILM, a Milan or Paris
+     category), there is nothing to type: the category you chose is the answer.
+   - **The source's diagnosis question**, where it has one and your typed diagnosis did not match.
+   - The **reference answer** appears, with a verdict for the category (right, one step away, or wrong) and for the
+     diagnosis.
+   - **The source's further questions** (clinical, immunostains, management, differential), where it has them, one at a
+     time: each is locked and marked when you submit it (letter keys pick an option). They come after the reference
+     because most of them presuppose the diagnosis.
 
-   `Enter` commits each step.
+   `Enter` submits each step. A case without a category starts at the diagnosis.
 4. **Reveal:** captions, teaching pictures (histology, immunostains, radiology, labelled figures), the discussion, any
    audit note, the credit and a link to the original page. `→` goes to the next case.
 5. **My performance:**
    - points overall;
-   - sensitivity per reporting-system category;
-   - a confusion matrix per system (reference vs your answer);
+   - sensitivity per reporting-system category, with the misses one step away counted apart;
+   - a confusion matrix per system (reference vs your answer; a cell of one-step misses is marked °, and a cell that
+     also holds other misses shows how many of them were one step away, as in `3 (2°)`);
+   - "How categories are marked" (closed until opened): the pairs of categories one step apart, per system, in the order
+     of `audit/category_steps.json`;
    - points by organ;
    - the cases where you dropped points, each with "try again";
    - CSV export or copy.
 
    Attempts are kept in the browser's local storage on that device. Several tabs of the quiz share one history. If the
    browser keeps nothing (private mode, storage full, some embedded views), a banner says so on every page.
-6. **Link-only cases** (bottom of Setup): cases from sources that forbid copying, listed with links to the original site.
+6. **Link-only cases** (on Setup: at the bottom, or under the weekly challenge on a wide screen): cases from sources that forbid copying, listed with links to the original site.
    Each diagnosis stays hidden until you click "show", and so does a title that would give it away.
 
 ### Points
 
+Getting the category right matters more than the diagnosis, so most of the points are given there.
+
 | Part | Points |
 |---|---|
+| Reporting-system category: the reference or an alternative the source accepts | 5 |
+| Category one step away from the reference or from an accepted alternative (see below) | 2 |
+| Any other category, or none submitted | 0 |
 | Typed diagnosis matches the reference | 3 |
 | Typed diagnosis is close (right family, wrong entity) | 2 |
-| Diagnosis taken from the options instead | 1 |
-| Reporting-system category | 1 |
+| Diagnosis taken from the source's options instead | 1 |
 | Each further question from the source | 1 |
 
-Where the reference diagnosis is the category itself (HSIL, NILM, a Milan or Paris category), typing it earns the 3 points
-and the category is not asked again. If the automatic marking refuses an answer you think is equivalent, practice mode
-lets you mark it yourself; such answers are recorded as self-marked.
+The category's points are the same whether or not the category is itself the diagnosis, so the category step says
+"5 points, 2 if one step away" on every case and gives nothing away. Most per case, with every further question
+answered:
 
-"Skip the rest" after a typed answer keeps the points of that answer. Further questions count towards the maximum only
-once they have been put to you and committed.
+| Kind of case | Most points |
+|---|---|
+| No category | 3, plus 1 per further question |
+| Category, and a diagnosis to type | 5 + 3 = 8, plus 1 per further question |
+| The category is itself the diagnosis (HSIL, NILM, a Milan or Paris category) | 5, plus 1 per further question |
+| Build without the audit: category only | 5, plus 1 per further question |
+| Build without the audit: a diagnosis typed and marked by yourself | 3 once you have marked it (0 before), plus 1 per further question |
+
+Where the reference diagnosis is the category itself, nothing is typed; where such a case also has a diagnosis
+question from the source, that question is not asked (asking it only after a wrong category would give the verdict
+away) and adds nothing. If the automatic marking refuses an answer you think is equivalent, practice mode lets you
+mark it yourself; such answers are recorded as self-marked.
+
+Nothing of the category's mark (right, one step away, wrong, its points) is shown, stored or added to the points in
+the header before the reference answer, in practice and in the weekly challenge alike.
+
+Attempts made in the earlier order (diagnosis first: records without `order`, or with `order` `dx`, including a
+weekly-challenge case begun on that version and finished now) keep the earlier points: 1 for the category and no
+partial credit. Stored attempts are never marked again.
+
+#### One step away
+
+Which categories are one step apart is a table, `audit/category_steps.json`, one list of pairs per reporting system
+(with a note on the reasoning). A pair counts in both directions: with the pair `ASC-US`–`LSIL`, ASC-US on an LSIL case
+earns 2, and LSIL on an ASC-US case earns 2. A category is one step away when it forms a pair with the reference
+category or with an alternative the source accepts, and is not itself right. The verdict says which: "one step from
+the reference", or one step from the named alternative the source accepts. Categories in no pair (an adequacy call
+such as "Unsatisfactory" or "Nondiagnostic", and Bethesda cervical "Other malignant neoplasm") are never one step from
+anything, and a system without pairs gives no partial credit.
+
+To change the table, edit the file and rebuild:
+
+```
+{ "systems": { "Bethesda (thyroid)": { "pairs": [["II. Benign", "III. Atypia of undetermined significance (AUS)"], ...],
+                                     "note": "..." }, ... } }
+python3 -I tools/build_quiz_data.py            # or with --no-audit; both read the table
+```
+
+The category names must be written exactly as in the option lists of `tools/build_quiz_data.py` (`ORDER`). The build
+refuses, naming the entry, a system or category it does not know, a system written twice, a pair that is not two
+category names or names one category twice, and a pair given twice (in either order); a file it cannot read (not
+UTF-8, a folder) is refused naming the file. It writes the pairs into `cases.js` beside the option lists (they say nothing about any
+case). A page given a `cases.js` without the table, or with a damaged one, gives no partial credit and says so under
+"How categories are marked".
+
+"Skip the rest" after the category or a typed answer keeps the points of what was submitted. Further questions count
+towards the maximum only once they have been put to you: each one when you submit it, and the rest as wrong when you
+leave them out.
+
+Each stored attempt says which order it was made in (`order`: `cat` for category first; attempts of the earlier
+version, which asked the diagnosis first, read as `dx`). Both kinds count in "My performance" as they were scored; the
+summary gives category accuracy for each order when both are present, and the CSV has the columns `order`, `catIsDx`,
+`catSecs` (seconds to the category lock) and `catNear` after `secs`. In a record, `mcOk` is true only for the reference
+category or an accepted alternative, and `catNear` is true for a category one step away (false for any other, empty
+where the case has no category; records made before it existed read as false). Only attempts made category first
+have one-step misses: an attempt of the earlier order records `catNear` false and, in "My performance" and the CSV, is
+never counted as one step away, as it earned nothing for it.
 
 How a typed diagnosis is marked (`tools/dxmatch.py`; the page carries the same code):
 
@@ -157,7 +232,8 @@ The marking is a set of rules over answer keys, not a reader, and it errs on unu
 - a short form cut exactly in front of -oma, -itis or -oid is refused even where people use it ("hamart.",
   "mesotheli."), and so is a combining form typed alone ("lympho", "histio"; "histios" are histiocytes).
 
-In practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot.
+In practice mode an answer the page refuses can be marked by hand; in the weekly challenge it cannot. A case where
+the category is the diagnosis has no typed answer, so nothing there is marked by hand.
 
 ### Weekly challenge and leaderboard
 
@@ -172,16 +248,23 @@ shown from the challenge card.
 At the end the page gives a result line:
 
 ```
-Cytology weekly challenge 2026-W50 | Name | 52/64 points | 20/20 cases | 11 named unaided | 16:40 | set 3FA2 | #9C01D7
+Cytology weekly challenge 2026-W52 v2 | Name | 52/68 points | 20/20 cases | 12/16 categories right | 9 diagnoses right | 16:40 | set 3FA2 | #9C01D7
 ```
 
-`set` identifies the 20 cases, `#` is a check code over the line, and `| not saved` appears before the code when the
-browser could not keep the result (so a repeat attempt cannot be ruled out). Whoever keeps the leaderboard pastes the
-lines people send into the box under "Leaderboard" on the setup page. The page ranks them by points, then time, and
+`v2` marks a line of the category-first order; its points follow the weights above (5 for a category, 2 one step
+away). `categories right` counts the categories that were right (a category one step away is not counted there) out of
+the cases with a category question, and
+`diagnoses right` counts typed diagnoses that matched plus categories that are themselves the diagnosis and were right.
+`set` identifies the 20 cases, `#` is a check code over the line, `| mixed order` appears when some cases of the week
+were begun on the earlier version of the page (diagnosis first), and `| not saved` when the browser could not keep the
+result (so a repeat attempt cannot be ruled out). Whoever keeps the leaderboard pastes the lines people send into the
+box under "Leaderboard" on the setup page. Lines of the earlier version (`... | 11 named unaided | ...`, without `v2`)
+are still read, but each version ("category first", "mixed", "earlier version") is ranked on its own, never together.
+The ranking appears in its own box across the width of the setup page. The page ranks them by points, then time, and
 
 - ranks only lines whose check code is intact and whose case set is this build's set for that week; the others are
   listed below with the reason ("line was altered", "other case set");
-- keeps one line per name (the better one) and says how many lines that name sent; "anonymous" lines are never merged;
+- keeps one line per name and version (the better one) and says how many lines that name sent; "anonymous" lines are never merged;
 - gives equal results the same rank, and reads several results pasted on one line.
 
 This is a deterrent, not an examination system. The page marks answers on the reader's own device, the answers in
@@ -192,7 +275,7 @@ determined cheat needs a server that holds the answers and does the marking.
 
 ## The audit
 
-Every picture and every record was reviewed by model agents (no human pathologist): what each picture shows, whether it
+Every picture and every record was reviewed by an automated review (no human pathologist): what each picture shows, whether it
 can be shown before the answer, and whether the reference answer, category, history and source questions are right.
 [audit/REPORT.md](audit/REPORT.md) has the method and the numbers. The 34 statements the audit's own fact check could not
 settle were put to a clinical evidence tool; the answers are in `audit/evidence.json` and
@@ -208,13 +291,14 @@ Commons), with the audit applied. It is small enough to host and open on a phone
 
 ## Rebuild or refresh the data
 
-The hosts each scraper needs must be allowed by the network. In Claude Code cloud, this is the environment
+The hosts each scraper needs must be allowed by the network. In the hosted build environment, this is the environment
 "Stoipath (cytology atlases)". The scrapers are resumable, so re-running one skips files it already has.
 
 ```
 cd cytology-quiz
 python3 -I tools/scrape_<source>.py              # one per source; see SOURCES.md
 python3 -I tools/build_quiz_data.py              # data/*/cases.jsonl + audit/ -> cases.js and img/; prints counts
+                                                 # (audit/category_steps.json, the categories one step apart, is read by both builds)
 python3 -I tools/build_quiz_data.py --no-audit   # the same without the audit's rulings
 python3 -I tools/package_bundle.py --zip         # standalone folder + zip with only the pictures in use
 python3 -I tools/package_bundle.py out --sources wisc_paris,wisc_milan   # a subset
@@ -317,18 +401,28 @@ build still runs and those records keep their scraped text.
 
 ```
 (python3 -m http.server 8765 --bind 127.0.0.1 &)                 # in cytology-quiz/
-node tests/flow.js                                               # each kind of case, the weekly challenge, the leaderboard
-node tests/integrity.js                                          # two tabs, skip, storage refused, leaderboard input, a rebuilt collection
+node tests/flow.js                                               # each kind of case in the order category, diagnosis, reference, further questions;
+                                                                 # the points of the category (5, 2 one step away in either direction, 0), the maxima;
+                                                                 # nothing of a later step in the page early; the lock; keys; the weekly challenge and its result line
+node tests/integrity.js                                          # two tabs (a category or typed answer recorded in one stands in the other), skip,
+                                                                 # storage refused, leaderboard input of both versions, a rebuilt collection;
+                                                                 # the pairs of category steps in cases.js are those of audit/category_steps.json
 node tests/marking.js                                            # the marking rules on the page, and cases.js without usable marking tables
-node tests/soak.js 300 7                                         # random walk over 300 cases with invariants checked
+                                                                 # or without a usable table of category steps (no partial credit, no error)
+node tests/soak.js 300 7                                         # random walk over 300 cases; nothing marked, recorded or shown before the reference
 node tests/folder.js                                             # opened from a folder (file://) and over a port of its own: pictures missing or all there, no cases.js,
-                                                                 # the link to the teaching pictures on a phone and a wide screen, phone-width results
+                                                                 # the link to the teaching pictures on a phone, a one-column window and a wide screen
+                                                                 # (the page and the answer column stay put, the viewer stays in view), phone-width results
+node tests/layout.js                                             # wide and short-wide screens: no page scroll, viewer share, submit in view at every step, the
+                                                                 # category on the first screen, the rail beside the viewer, the reference scrolled into view, line
+                                                                 # length; refit and zoom kept when the viewer changes size; tablets keep the picture in view;
+                                                                 # setup, ranking and results in columns; a double click does not skip the reveal
                                                                  # (QUIZ_PAGE=/path/to/quiz.html tests another copy of the page with this folder's data)
-(cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build
+(cd demo && python3 -m http.server 8766 --bind 127.0.0.1 &) ; node tests/phone.js    # phone viewport, on the demo build (header on one line, viewer size, zoom kept)
 python3 -I tools/audit_dxkeys.py --parity                        # the page marks typed answers exactly as tools/dxmatch.py
 python3 -I tools/dxmatch.py                                      # the marking rules on their own examples
-python3 -I tools/build_quiz_data.py --selftest
-python3 -I tests/build_noaudit.py /tmp/noaudit && node tests/noaudit.js /tmp/noaudit   # the page on a build without the audit
+python3 -I tools/build_quiz_data.py --selftest                   # also: each kind of faulty entry in the table of category steps is refused
+python3 -I tests/build_noaudit.py /tmp/noaudit && node tests/noaudit.js /tmp/noaudit   # the page on a build without the audit (the table of category steps too)
 python3 -I tests/tools_safety.py                                       # make_demo / package_bundle / build_noaudit never delete or overwrite what they did not make
                                                                        # and what --max-px makes of pictures made up in the test (skipped without Pillow)
 ```

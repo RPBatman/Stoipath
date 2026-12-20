@@ -74,6 +74,7 @@ def stub_refusals(tmp):
     shutil.copy(os.path.join(HERE, "tests", "build_noaudit.py"), os.path.join(proj, "tests", "build_noaudit.py"))
     for d in ("data", "img", "audit"):
         put(os.path.join(proj, d, "keep.txt"))
+    shutil.copy(os.path.join(HERE, "audit", "category_steps.json"), os.path.join(proj, "audit", "category_steps.json"))   # every build reads it
     put(os.path.join(proj, "quiz.html"))
     put(os.path.join(proj, "cases.js"))
     put(os.path.join(proj, "SOURCES.md"))
