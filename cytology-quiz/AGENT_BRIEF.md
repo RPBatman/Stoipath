@@ -1,0 +1,16 @@
+# Shared brief for source scrapers
+
+Project: a self-assessment bank of cytopathology cases for pathology residents (history + images shown first; category/diagnosis + discussion revealed after). Root: /home/user/Stoipath/cytology-quiz. Read SCHEMA.md (record format) and SITES.md (survey of sites, unverified — built from search snippets only).
+
+Already done (don't redo): bethesda.soc.wisc.edu (Bethesda cervical atlas), papsociety.org image atlas (thyroid), papsociety.com case of the month.
+
+Rules for every scraper:
+- Network: only allowlisted hosts are reachable through the preset HTTPS proxy (never disable TLS verification; http:// may fail — try https://). Allowed now: *.soc.wisc.edu hosts (bethesda, paris, milan, thyroid, wwwtest.thyroid), papsociety.*, www.cytology-iac.org, www.efcs.eu, (win.|www.)eurocytology.eu, eurocytology.cloud, www.britishcytology.org.uk, medicine.nus.edu.sg, blog.nus.edu.sg, cyto.pathology.jhu.edu, www.bccancer.bc.ca, peir.path.uab.edu, peirmost.ifx.uab.edu, screening.iarc.fr, (www.)cytojournal.com, pmc.ncbi.nlm.nih.gov, eutils.ncbi.nlm.nih.gov, www.ncbi.nlm.nih.gov, commons.wikimedia.org, upload.wikimedia.org, arup.utah.edu, sites.usc.edu, pathology.ucsf.edu, librepathology.org, kathrin.unibas.ch, (www.)cytopathology.org, education.cytopathology.org. If a needed image/CDN host is refused (403 from proxy / [agent-proxy] line), list it in your report — don't work around it.
+- Respect access: no logins, no paywall bypass, no members-only content. If a site's terms forbid copying (e.g. "written permission required"), record case metadata + source URLs but do not download images; say so in the report.
+- Always store the LARGEST image version served (follow thumbnail links, lightbox targets, srcset, WordPress -WxH/-scaled suffixes → original, MediaWiki originals, Coppermine un-prefixed, zoomable viewers' top level or largest static export). Record width/height. Whole-slide images: if a public WSI exists, record its viewer URL in an extra field "wsi_url" and save the largest static snapshot/thumbnail offered, noting it.
+- Cytology only: skip pure histology cases unless they are part of a cytology case (then keep and mark the image caption "histology").
+- Output: data/<source_key>/cases.jsonl + data/<source_key>/images/; ids "<prefix>-..."; set "source" to <source_key>; "credit" names the society/site and authors. Extra fields are OK (authors, case_date, title, choices, wsi_url, license, note).
+- Map reporting_system/answer_category only when unambiguous: Bethesda (cervical) / Bethesda (thyroid) / Milan / Paris / International System (serous fluid) / IAC Yokohama (breast) / IAC Sydney (lymph node) / IAC Kyoto (pancreas) / Papanicolaou Society (pancreaticobiliary|respiratory) / WHO lung cytology. clinical_history and question must not reveal the diagnosis.
+- Scripts go in tools/scrape_<source_key>.py (not in data/). Parse downloaded HTML with `python3 -I`. Resumable (skip existing files), polite (≤3 requests/s per host, normal browser User-Agent, retry with backoff). Never edit other sources' files or tools/build_quiz_data.py / quiz.html.
+- Do not git commit.
+- Report: per source — what exists vs what you captured (cases, images, size range), access/licence statements seen, failures/blocked hosts, 1 sample record.

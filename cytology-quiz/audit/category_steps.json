@@ -1,0 +1,243 @@
+{
+ "about": "Pairs of reporting-system categories that count as one step apart when a category answer is marked: the exact category earns full points, a one-step miss earns partial credit, any other miss none. Pairs work in both directions. Edit a pair here, then rebuild cases.js.",
+ "systems": {
+  "Bethesda (cervical)": {
+   "pairs": [
+    [
+     "NILM",
+     "NILM: endometrial cells (age threshold)"
+    ],
+    [
+     "NILM",
+     "ASC-US"
+    ],
+    [
+     "ASC-US",
+     "ASC-H"
+    ],
+    [
+     "ASC-US",
+     "LSIL"
+    ],
+    [
+     "ASC-H",
+     "HSIL"
+    ],
+    [
+     "LSIL",
+     "HSIL"
+    ],
+    [
+     "HSIL",
+     "Squamous cell carcinoma"
+    ],
+    [
+     "Atypical glandular cells (AGC)",
+     "Adenocarcinoma in situ (AIS)"
+    ],
+    [
+     "Adenocarcinoma in situ (AIS)",
+     "Adenocarcinoma"
+    ]
+   ],
+   "note": "Two separate branches: squamous, rising from NILM (ASC-US and ASC-H, then LSIL and HSIL, then squamous cell carcinoma), and glandular (AGC, AIS, adenocarcinoma), which is linked neither to NILM nor to the squamous branch; the endometrial-cells report is a qualifier of NILM. Unsatisfactory (an adequacy call) and Other malignant neoplasm (no precursor rung) stand apart. NILM and AGC are not one step apart: decided by the programme director."
+  },
+  "Bethesda (anal)": {
+   "pairs": [
+    [
+     "NILM",
+     "ASC-US"
+    ],
+    [
+     "ASC-US",
+     "ASC-H"
+    ],
+    [
+     "ASC-US",
+     "LSIL"
+    ],
+    [
+     "ASC-H",
+     "HSIL"
+    ],
+    [
+     "LSIL",
+     "HSIL"
+    ],
+    [
+     "HSIL",
+     "Squamous cell carcinoma"
+    ]
+   ],
+   "note": "Squamous-only ladder: NILM, ASC-US and ASC-H, LSIL and HSIL, squamous cell carcinoma, with the same pairs as the squamous branch of cervical Bethesda. Unsatisfactory (an adequacy call) stands apart."
+  },
+  "Bethesda (thyroid)": {
+   "pairs": [
+    [
+     "II. Benign",
+     "III. Atypia of undetermined significance (AUS)"
+    ],
+    [
+     "III. Atypia of undetermined significance (AUS)",
+     "IV. Follicular neoplasm"
+    ],
+    [
+     "IV. Follicular neoplasm",
+     "V. Suspicious for malignancy"
+    ],
+    [
+     "V. Suspicious for malignancy",
+     "VI. Malignant"
+    ]
+   ],
+   "note": "Linear ladder II to VI, each category one step from the next. Nondiagnostic (I) is an adequacy call and stands apart."
+  },
+  "Milan": {
+   "pairs": [
+    [
+     "II. Non-neoplastic",
+     "III. AUS"
+    ],
+    [
+     "III. AUS",
+     "IVA. Benign neoplasm"
+    ],
+    [
+     "III. AUS",
+     "IVB. SUMP"
+    ],
+    [
+     "IVA. Benign neoplasm",
+     "IVB. SUMP"
+    ],
+    [
+     "IVB. SUMP",
+     "V. Suspicious for malignancy"
+    ],
+    [
+     "V. Suspicious for malignancy",
+     "VI. Malignant"
+    ]
+   ],
+   "note": "Ladder II, III, IV, V, VI, where IV is split into IVA (benign neoplasm) and IVB (SUMP): both are one step from III and from each other, and only IVB connects upward to V. Non-diagnostic (I) stands apart."
+  },
+  "Paris": {
+   "pairs": [
+    [
+     "Negative for HGUC (NHGUC)",
+     "Atypical urothelial cells (AUC)"
+    ],
+    [
+     "Atypical urothelial cells (AUC)",
+     "Suspicious for HGUC (SHGUC)"
+    ],
+    [
+     "Suspicious for HGUC (SHGUC)",
+     "HGUC"
+    ],
+    [
+     "HGUC",
+     "Other malignancies"
+    ]
+   ],
+   "note": "Ladder NHGUC, AUC, SHGUC, HGUC, with Other malignancies a sibling of HGUC on the malignant rung (reachable from HGUC only). Non-diagnostic stands apart."
+  },
+  "International System (serous fluid)": {
+   "pairs": [
+    [
+     "Negative for malignancy (NFM)",
+     "Atypia of undetermined significance (AUS)"
+    ],
+    [
+     "Atypia of undetermined significance (AUS)",
+     "Suspicious for malignancy (SFM)"
+    ],
+    [
+     "Suspicious for malignancy (SFM)",
+     "Malignant (MAL)"
+    ]
+   ],
+   "note": "Linear ladder Negative, AUS, Suspicious, Malignant, the same as the other five-tier systems. Nondiagnostic stands apart."
+  },
+  "WHO pancreaticobiliary cytology": {
+   "pairs": [
+    [
+     "Benign/negative for malignancy",
+     "Atypical"
+    ],
+    [
+     "Atypical",
+     "Pancreaticobiliary neoplasm, low risk/grade (PaN-low)"
+    ],
+    [
+     "Atypical",
+     "Pancreaticobiliary neoplasm, high risk/grade (PaN-high)"
+    ],
+    [
+     "Pancreaticobiliary neoplasm, low risk/grade (PaN-low)",
+     "Pancreaticobiliary neoplasm, high risk/grade (PaN-high)"
+    ],
+    [
+     "Pancreaticobiliary neoplasm, high risk/grade (PaN-high)",
+     "Suspicious for malignancy"
+    ],
+    [
+     "Suspicious for malignancy",
+     "Malignant"
+    ]
+   ],
+   "note": "Ladder Benign, Atypical, neoplasm (split into PaN-low and PaN-high), Suspicious, Malignant: both PaN grades are one step from Atypical and from each other, and only PaN-high connects upward to Suspicious. Insufficient stands apart."
+  },
+  "WHO lung cytology": {
+   "pairs": [
+    [
+     "Benign",
+     "Atypical"
+    ],
+    [
+     "Atypical",
+     "Suspicious for malignancy"
+    ],
+    [
+     "Suspicious for malignancy",
+     "Malignant"
+    ]
+   ],
+   "note": "Linear ladder Benign, Atypical, Suspicious, Malignant, the same as the other five-tier systems. Insufficient stands apart."
+  },
+  "IAC Yokohama": {
+   "pairs": [
+    [
+     "Benign",
+     "Atypical"
+    ],
+    [
+     "Atypical",
+     "Suspicious of malignancy"
+    ],
+    [
+     "Suspicious of malignancy",
+     "Malignant"
+    ]
+   ],
+   "note": "Linear ladder Benign, Atypical, Suspicious, Malignant, the same as the other five-tier systems. Insufficient stands apart."
+  },
+  "IAC Sydney": {
+   "pairs": [
+    [
+     "Benign",
+     "Atypical"
+    ],
+    [
+     "Atypical",
+     "Suspicious"
+    ],
+    [
+     "Suspicious",
+     "Malignant"
+    ]
+   ],
+   "note": "Linear ladder Benign, Atypical, Suspicious, Malignant, the same as the other five-tier systems. Inadequate stands apart."
+  }
+ }
+}
